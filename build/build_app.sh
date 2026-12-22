@@ -12,7 +12,7 @@ rm -rf "$APP" "$OUT/dmg"; mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resource
 
 # payload: everything the app needs, nothing else
 cp server.py index.html update.json "$APP/Contents/Resources/payload/"
-cp pixel/index.html pixel/lights.html pixel/remote.html pixel/remote-icon.png "$APP/Contents/Resources/payload/pixel/"
+cp pixel/index.html pixel/lights.html pixel/remote.html pixel/remote-icon.png pixel/app-icon-192.png pixel/app-icon-512.png pixel/lights.webmanifest pixel/sw.js "$APP/Contents/Resources/payload/pixel/"
 echo "$VER" > "$APP/Contents/Resources/payload/VERSION"
 # the same files as an update package for the in-app updater
 rm -f "$OUT/lights-update-$VER.zip"
@@ -33,6 +33,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleVersion</key><string>$VER</string>
   <key>LSMinimumSystemVersion</key><string>11.0</string>
   <key>NSHighResolutionCapable</key><true/>
+  <key>CFBundleURLTypes</key><array><dict><key>CFBundleURLName</key><string>Lights</string><key>CFBundleURLSchemes</key><array><string>lights</string></array></dict></array>
 </dict></plist>
 PLIST
 
@@ -74,7 +75,9 @@ if ! up; then
   for i in $(seq 1 40); do up && break; sleep 0.25; done
 fi
 
-open -na "Google Chrome" --args --app="$URL"       # own window, Bluetooth works in Chrome
+PWA="$HOME/Applications/Chrome Apps.localized/Lights.app"
+if [ -d "$PWA" ]; then open "$PWA"                    # installed as its own app (own Dock icon)
+else open -na "Google Chrome" --args --app="$URL"; fi  # own window, Bluetooth works in Chrome
 LAUNCH
 chmod +x "$APP/Contents/MacOS/Lights"
 codesign --force --deep -s - "$APP" >/dev/null 2>&1 || true

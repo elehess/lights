@@ -1,5 +1,9 @@
 # Was ist neu
 
+## 1.2.0
+- **Lights als eigene App:** Oben auf „Als App installieren“ klicken – dann hat Lights ein eigenes Fenster und ein eigenes Symbol im Dock. Rechtsklick aufs Symbol → Optionen → Im Dock behalten.
+- Öffnest du Lights aus dem Dock und es läuft noch nicht, startet es sich selbst und lädt dann.
+
 ## 1.1.0
 - **Handy als Fernbedienung:** Bis zu 3 Handys im selben WLAN steuern mit – Pads halten, Bank B einrasten, Drop, Farbe, Helligkeit. Hochkant oder quer wie ein Controller.
 - **Neue Handys** müssen am Mac erst erlaubt werden (gleicher Code auf beiden Geräten). Entfernen jederzeit unter „Handys“.

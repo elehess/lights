@@ -254,6 +254,8 @@
   .pairCode { font-size: 44px; font-weight: 700; letter-spacing: .18em; text-align: center; font-variant-numeric: tabular-nums; }
   .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--mat); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); padding: 8px 14px; border-radius: 10px; box-shadow: 0 6px 24px rgba(0,0,0,.15); font-weight: 500; z-index: 20; transition: opacity .3s; }
 </style>
+<link rel="manifest" href="/pixel/lights.webmanifest">
+<link rel="icon" href="/pixel/app-icon-192.png">
 </head>
 <body>
 <header>
@@ -262,6 +264,7 @@
   <div class="right">
     <div class="pill"><span class="dot" id="srcDot"></span><span id="srcName">Demo</span><b class="num" id="bpm">126</b><span class="beats" id="beats"><i></i><i></i><i></i><i></i></span></div>
     <button class="pill" id="btPill"><span class="dot" id="btDot"></span><span id="btInfo">Simulator</span></button>
+    <button class="pill updPill" id="installPill" hidden title="Lights mit eigenem Symbol im Dock">Als App installieren</button>
     <button class="pill updPill" id="updPill" hidden>Update</button>
     <button class="pill" id="phonesBtn" title="Handys als Fernbedienung"><svg width="10" height="15" viewBox="0 0 10 15"><rect x=".8" y=".8" width="8.4" height="13.4" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="3.5" y="11.3" width="3" height="1.2" rx=".6" fill="currentColor"/></svg><span class="n" id="phonesN">0</span></button>
     <button class="btn" id="setupBtn">Geräte</button>
@@ -1262,6 +1265,12 @@ $('updGo').onclick = async () => {
   location.reload();
 };
 checkUpdate(); setInterval(checkUpdate, 3600e3);
+// Chrome can install Lights as its own app: own window, own icon in the Dock
+navigator.serviceWorker?.register('/pixel/sw.js').catch(() => {});
+let installEv = null;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEv = e; $('installPill').hidden = false; });
+addEventListener('appinstalled', () => { $('installPill').hidden = true; toast('Lights ist installiert – im Dock rechtsklicken → Optionen → Im Dock behalten'); });
+$('installPill').onclick = async () => { if (!installEv) return; installEv.prompt(); const r = await installEv.userChoice; if (r.outcome === 'accepted') $('installPill').hidden = true; installEv = null; };
 
 const padKeyOf = e => { const m = /^Digit([1-4])$|^Key([QWER])$/.exec(e.code); return m ? PAD_KEYS.indexOf((m[1] || m[2]).toLowerCase()) : -1; };
 addEventListener('keydown', e => {
