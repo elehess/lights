@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Lights">
+<meta name="theme-color" content="#000000">
+<link rel="apple-touch-icon" href="/remote/icon.png">
+<link rel="icon" href="/remote/icon.png">
+<link rel="manifest" href="/remote/manifest.json">
+<title>Lights</title>
+<style>
+  :root { --g: 64,191,255; --glow: rgb(var(--g)); --ink: #000; --bg: #000; --card: #121214; --card2: #1c1c1f; --line: rgba(255,255,255,.08); --sub: rgba(235,235,245,.55); }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: #fff; font: 15px/1.3 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; overscroll-behavior: none; }
+  body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  button { font: inherit; color: inherit; border: 0; background: none; padding: 0; cursor: pointer; }
+  .screen { position: fixed; inset: 0; padding: max(14px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); display: flex; flex-direction: column; gap: 12px; }
+  .screen[hidden] { display: none; }
+  .sub { color: var(--sub); }
+  .logo { display: inline-flex; flex-direction: column; gap: 3px; width: 20px; }
+  .logo i { height: 3px; border-radius: 2px; background: var(--glow); box-shadow: 0 0 6px var(--glow); }
+  .logo i:nth-child(2) { opacity: .7 } .logo i:nth-child(3) { opacity: .45 }
+
+  /* connect */
+  .center { margin: auto; width: min(360px, 100%); display: flex; flex-direction: column; gap: 14px; text-align: center; }
+  .center h1 { font-size: 24px; margin: 6px 0 0; }
+  .field { background: var(--card2); border-radius: 12px; padding: 0 14px; height: 48px; display: flex; align-items: center; }
+  .field input { flex: 1; background: none; border: 0; color: #fff; font: inherit; font-size: 17px; outline: none; text-align: center; }
+  .big { height: 52px; border-radius: 14px; background: var(--glow); color: var(--ink); font-weight: 700; font-size: 17px; }
+  .ghost { height: 44px; border-radius: 12px; background: var(--card2); font-weight: 600; }
+  .hint { background: var(--card); border-radius: 14px; padding: 14px; text-align: left; font-size: 14px; line-height: 1.45; }
+  .code { font-size: 56px; font-weight: 800; letter-spacing: .16em; font-variant-numeric: tabular-nums; color: var(--glow); text-shadow: 0 0 24px rgba(var(--g), .5); }
+
+  /* control */
+  #ctl { gap: 10px; }
+  .left, .right { display: contents; }
+  .now { order: 1 } .warn { order: 2 } #bankSeg { order: 3 } .pads { order: 4; flex: 1; } .act { order: 5 } .more { order: 6 }
+  .top { display: flex; align-items: center; gap: 10px; min-height: 28px; }
+  .top b { font-size: 17px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #ff453a; }
+  .dot.ok { background: #30d158; box-shadow: 0 0 8px #30d158; }
+  .beats { display: flex; gap: 4px; margin-left: auto; }
+  .beats i { width: 7px; height: 7px; border-radius: 50%; background: var(--card2); }
+  .beats i.on { background: var(--glow); box-shadow: 0 0 6px var(--glow); }
+  .bpm { font-variant-numeric: tabular-nums; font-weight: 700; }
+  .now { position: relative; border-radius: 18px; padding: 14px 16px; overflow: hidden; background: radial-gradient(120% 140% at 0% 0%, rgba(var(--g), .38), rgba(var(--g), .08) 55%, var(--card) 100%); box-shadow: inset 0 0 0 .5px rgba(var(--g), .35); }
+  .now .part { font-size: 34px; font-weight: 800; letter-spacing: -.02em; line-height: 1.05; text-transform: uppercase; text-shadow: 0 0 22px rgba(var(--g), .55); }
+  .now .note { font-size: 13px; font-weight: 600; color: var(--glow); margin-left: 6px; letter-spacing: 0; text-transform: none; text-shadow: none; }
+  .now .song { margin-top: 4px; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .now .row2 { display: flex; justify-content: space-between; align-items: baseline; margin-top: 8px; gap: 10px; font-size: 13px; }
+  .now .cnt b { font-size: 22px; font-variant-numeric: tabular-nums; margin-right: 4px; }
+  .warn { background: #3a1d1d; color: #ffb4ab; border-radius: 12px; padding: 10px 12px; font-size: 13px; }
+  .warn[hidden] { display: none; }
+  .seg { display: flex; background: var(--card2); border-radius: 10px; padding: 2px; }
+  .seg button { flex: 1; height: 32px; border-radius: 8px; font-weight: 600; font-size: 14px; color: var(--sub); }
+  .seg button.on { background: #3a3a3e; color: #fff; }
+  .seg button.dotb::after { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--glow); margin-left: 6px; vertical-align: 2px; }
+  .pads { display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 1fr; gap: 8px; min-height: 0; touch-action: none; }
+  .pad { position: relative; border-radius: 14px; background: var(--card2); padding: 10px 12px; text-align: left; display: flex; flex-direction: column; justify-content: space-between; min-height: 58px; touch-action: none; transition: background .08s, box-shadow .08s, transform .06s; }
+  .pad .t { font-weight: 700; font-size: 16px; }
+  .pad .d { font-size: 11.5px; color: var(--sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pad.on { background: var(--glow); color: var(--ink); box-shadow: 0 0 26px -4px var(--glow); }
+  .pad.on .d { color: inherit; opacity: .7; }
+  .pad.down { transform: scale(.97); }
+  .pad.latch::after { content: ""; position: absolute; right: 11px; top: 11px; width: 7px; height: 7px; border-radius: 50%; border: 1.5px solid currentColor; opacity: .4; }
+  .pad.latch.on::after { background: currentColor; opacity: .9; }
+  .pad.danger:not(.on) .t { color: #ff9f8f; }
+  .act { display: grid; grid-template-columns: 2fr 1fr; gap: 8px; }
+  .drop { height: 56px; border-radius: 14px; background: linear-gradient(180deg, #fff, #d8d8de); color: #000; font-weight: 800; font-size: 19px; letter-spacing: .08em; }
+  .drop.down { transform: scale(.98); background: var(--glow); }
+  .auto { height: 56px; border-radius: 14px; background: var(--card2); font-weight: 700; }
+  .auto:disabled { opacity: .35; }
+  .colors { display: flex; gap: 8px; overflow-x: auto; padding: 2px; scrollbar-width: none; }
+  .colors::-webkit-scrollbar { display: none; }
+  .cd { flex: 0 0 34px; height: 34px; border-radius: 50%; box-shadow: inset 0 0 0 .5px rgba(255,255,255,.2); }
+  .cd.on { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px #fff; }
+  .cd.auto { flex-basis: auto; padding: 0 12px; border-radius: 17px; background: var(--card2); font-size: 13px; font-weight: 700; }
+  .ctlRow { display: flex; align-items: center; gap: 10px; font-size: 13px; }
+  .ctlRow > span:first-child { width: 72px; color: var(--sub); }
+  .ctlRow .seg { flex: 1; }
+  input[type=range] { -webkit-appearance: none; appearance: none; flex: 1; height: 32px; background: transparent; margin: 0; }
+  input[type=range]::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--glow) var(--p, 50%), var(--card2) var(--p, 50%)); }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 26px; height: 26px; border-radius: 50%; background: #fff; margin-top: -10px; box-shadow: 0 1px 6px rgba(0,0,0,.4); }
+  .more { display: flex; flex-direction: column; gap: 10px; }
+
+  /* landscape: like a controller – info left, pads right */
+  @media (orientation: landscape) and (max-height: 600px) {
+    #ctl { display: grid; grid-template-columns: minmax(230px, 36%) 1fr; grid-template-rows: auto 1fr auto; column-gap: 12px; }
+    .top { grid-column: 1 / -1; }
+    .left { grid-row: 2 / 4; display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow: auto; }
+    .right { grid-column: 2; grid-row: 2 / 4; display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+    .pads { grid-template-columns: repeat(4, 1fr); flex: 1; }
+    .now .part { font-size: 26px; }
+    .act { grid-template-columns: 3fr 1fr; }
+    .drop, .auto { height: 46px; }
+  }
+</style>
+</head>
+<body>
+
+<!-- connect -->
+<div class="screen" id="pair" hidden>
+  <div class="center">
+    <div><span class="logo" style="width:44px;gap:6px"><i style="height:6px"></i><i style="height:6px"></i><i style="height:6px"></i></span></div>
+    <h1>Mit Lights verbinden</h1>
+    <div class="sub">Dieses Handy steuert dann die Lichter mit. Der Mac muss die Anfrage erlauben.</div>
+    <div class="hint" id="homeHint" hidden><b>Tipp fürs iPhone:</b> Erst unten auf <b>Teilen</b> → <b>Zum Home-Bildschirm</b>. Dann Lights vom Home-Bildschirm öffnen und dort verbinden – so läuft es wie eine eigene App, ohne Browserleiste.</div>
+    <div class="field"><input id="devName" maxlength="24" placeholder="Name dieses Handys"></div>
+    <button class="big" id="pairBtn">Verbinden</button>
+    <div class="sub" id="pairErr" style="font-size:13px"></div>
+  </div>
+</div>
+
+<!-- waiting for the Mac -->
+<div class="screen" id="wait" hidden>
+  <div class="center">
+    <div class="sub">Am Mac erlauben</div>
+    <div class="code" id="waitCode">0000</div>
+    <div class="sub">Auf dem Mac erscheint gerade dieselbe Zahl. Dort auf <b style="color:#fff">Erlauben</b> tippen.</div>
+    <button class="ghost" id="waitCancel">Abbrechen</button>
+  </div>
+</div>
+
+<!-- control -->
+<div class="screen" id="ctl" hidden>
+  <div class="top"><span class="logo"><i></i><i></i><i></i></span><b>Lights</b><span class="dot" id="conn"></span><span class="sub" id="src" style="font-size:12px"></span>
+    <span class="beats" id="beats"><i></i><i></i><i></i><i></i></span><span class="bpm" id="bpm">–</span></div>
+  <div class="left">
+    <div class="now">
+      <div class="part"><span id="part">…</span><span class="note" id="note"></span></div>
+      <div class="song" id="song"></div>
+      <div class="row2"><span class="cnt" id="cnt"></span><span class="sub" id="next" style="text-align:right"></span></div>
+    </div>
+    <div class="warn" id="warn" hidden></div>
+    <div class="more">
+      <div class="colors" id="colors"></div>
+      <div class="ctlRow"><span>Helligkeit</span><input type="range" id="bright" min="0" max="1" step="0.01"></div>
+      <div class="ctlRow"><span>Tempo</span><div class="seg" id="tempo"><button data-v="0.5">½×</button><button data-v="1">1×</button><button data-v="2">2×</button></div></div>
+      <div class="ctlRow"><span>Strobe</span><div class="seg" id="strobe"><button data-v="1">1/4</button><button data-v="2">1/8</button><button data-v="4">1/16</button></div></div>
+    </div>
+  </div>
+  <div class="right">
+    <div class="seg" id="bankSeg"><button data-b="0" class="on">Bank A · halten</button><button data-b="1">Bank B · bis Drop</button></div>
+    <div class="pads" id="pads"></div>
+    <div class="act"><button class="drop" id="drop">DROP</button><button class="auto" id="auto">Auto</button></div>
+  </div>
+</div>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const show = id => ['pair', 'wait', 'ctl'].forEach(s => $(s).hidden = s !== id);
+const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+let S = null, rxAt = 0, es = null, bank = 0, touching = {}, brightDrag = false;
+const local = new Set();                       // pads held by this phone right now
+
+// ---------------------------------------------------------------- pairing
+$('devName').value = localStorage.lightsName || (isIOS ? 'iPhone' : /Android/.test(navigator.userAgent) ? 'Android' : 'Handy');
+$('homeHint').hidden = !(isIOS && !standalone);
+let pairing = null;
+$('pairBtn').onclick = async () => {
+  const name = $('devName').value.trim() || 'Handy'; localStorage.lightsName = name;
+  $('pairErr').textContent = '';
+  try {
+    const r = await (await fetch('/remote/pair', { method: 'POST', body: JSON.stringify({ name }) })).json();
+    if (!r.ok) { $('pairErr').textContent = r.error === 'busy' ? 'Gerade zu viele Anfragen – gleich nochmal.' : 'Hat nicht geklappt.'; return; }
+    pairing = r; $('waitCode').textContent = r.code; show('wait'); pollPair();
+  } catch { $('pairErr').textContent = 'Mac nicht erreichbar. Ist das Handy im selben WLAN und Lights am Mac offen?'; }
+};
+$('waitCancel').onclick = () => { pairing = null; show('pair'); };
+async function pollPair() {
+  while (pairing) {
+    const p = pairing;
+    try {
+      const r = await (await fetch(`/remote/pair?id=${p.id}&s=${p.s}`, { cache: 'no-store' })).json();
+      if (p !== pairing) return;
+      if (r.state === 'ok') { pairing = null; start(); return; }
+      if (r.state === 'no') { pairing = null; show('pair'); $('pairErr').textContent = 'Am Mac abgelehnt.'; return; }
+      if (r.state === 'gone') { pairing = null; show('pair'); $('pairErr').textContent = 'Anfrage abgelaufen – nochmal verbinden.'; return; }
+    } catch {}
+    await new Promise(r => setTimeout(r, 1000));
+  }
+}
+
+// ---------------------------------------------------------------- live connection
+async function start() {
+  let me; try { me = await (await fetch('/remote/me', { cache: 'no-store' })).json(); } catch { me = null; }
+  if (!me) { setTimeout(start, 2000); showWarn('Mac nicht erreichbar – gleiches WLAN? Lights am Mac offen?'); if ($('ctl').hidden) show('pair'); return; }
+  if (!me.paired) { show('pair'); return; }
+  show('ctl'); connect();
+}
+function connect() {
+  if (es) es.close();
+  local.clear();                               // the Mac lets go of everything when a phone reconnects
+  es = new EventSource('/remote/events');
+  es.onmessage = ev => {
+    const m = JSON.parse(ev.data);
+    if (m.evt === 'state') { S = m.s; rxAt = performance.now(); render(); }
+    if (m.evt === 'bye') { es.close(); es = null; S = null; show('pair'); $('pairErr').textContent = 'Am Mac entfernt.'; }
+  };
+  es.onerror = () => { if (es.readyState === 2) { es = null; setTimeout(start, 1500); } };
+}
+function showWarn(t) { $('warn').hidden = !t; if (t) $('warn').textContent = t; }
+
+// commands go out one after another, so a quick tap never arrives as release-before-press
+let chain = Promise.resolve();
+function send(a, id, v) {
+  const body = JSON.stringify({ a, id, v });
+  chain = chain.then(() => fetch('/remote/cmd', { method: 'POST', body, keepalive: true }).then(r => { if (r.status === 403) start(); }).catch(() => {}));
+}
+function releaseAll() { if (!local.size) return; local.clear(); navigator.sendBeacon?.('/remote/cmd', JSON.stringify({ a: 'releaseAll' })) || send('releaseAll'); renderPads(); }
+document.addEventListener('visibilitychange', () => { if (document.hidden) releaseAll(); else if (!es) start(); });
+addEventListener('pagehide', releaseAll);
+
+// ---------------------------------------------------------------- render
+let padsKey = '';
+function renderPads() {
+  if (!S) return;
+  const list = S.pads[bank], key = bank + JSON.stringify(list);
+  const box = $('pads');
+  if (key !== padsKey) {
+    padsKey = key; box.innerHTML = '';
+    list.forEach(p => {
+      const b = document.createElement('button');
+      b.className = 'pad' + (p.latch ? ' latch' : '') + (p.id === 'blackout' ? ' danger' : '');
+      b.innerHTML = `<span class="t"></span><span class="d"></span>`;
+      b.querySelector('.t').textContent = p.t; b.querySelector('.d').textContent = p.latch ? 'Tippen = an bis Drop' : p.k === 'hit' ? p.d : 'Halten';
+      b.onpointerdown = e => {
+        e.preventDefault(); b.setPointerCapture(e.pointerId); b.classList.add('down');
+        if (p.latch || p.k === 'hit') { send('press', p.id); navigator.vibrate?.(12); if (p.k === 'hit') { b.classList.add('on'); setTimeout(() => b.classList.remove('on'), 160); } return; }
+        local.add(p.id); send('press', p.id); navigator.vibrate?.(12); paintPads();
+      };
+      b.onpointerup = b.onpointercancel = () => { b.classList.remove('down'); if (local.delete(p.id)) { send('release', p.id); paintPads(); } };
+      b.oncontextmenu = e => e.preventDefault();
+      box.appendChild(b);
+    });
+  }
+  paintPads();
+}
+function paintPads() {
+  if (!S) return;
+  [...$('pads').children].forEach((b, i) => { const p = S.pads[bank][i]; if (!p) return;
+    const on = local.has(p.id) || S.held.includes(p.id) || S.latched === p.id;
+    b.classList.toggle('on', on);
+    if (p.latch) b.querySelector('.d').textContent = S.latched === p.id ? 'An bis zum Drop · tippen = aus' : 'Tippen = an bis Drop';
+  });
+  $('bankSeg').children[1].classList.toggle('dotb', !!S.latched && bank === 0);
+  $('auto').disabled = !S.latched;
+}
+let colorsKey = '';
+function render() {
+  const s = S; if (!s) return;
+  if (s.glow) { document.documentElement.style.setProperty('--g', s.glow); const [r, g, b] = s.glow.split(',').map(Number); document.documentElement.style.setProperty('--ink', .3 * r + .59 * g + .11 * b > 150 ? '#000' : '#fff'); }
+  $('part').textContent = s.part || 'Auto'; $('note').textContent = s.note ? '· ' + s.note : '';
+  $('song').textContent = s.song + (s.artist ? ' – ' + s.artist : '');
+  $('cnt').innerHTML = s.cnt ? `<b>${s.cnt.n}</b><span class="sub">${s.cnt.l}</span>` : '';
+  $('next').textContent = s.next || '';
+  $('bpm').textContent = s.bpm ? s.bpm + ' BPM' : '–'; $('src').textContent = s.src || '';
+  renderPads();
+  const ck = JSON.stringify(s.colors);
+  if (ck !== colorsKey) {
+    colorsKey = ck; const box = $('colors'); box.innerHTML = '';
+    const a = document.createElement('button'); a.className = 'cd auto'; a.textContent = 'Auto'; a.onclick = () => { send('color', null, null); }; box.appendChild(a);
+    s.colors.forEach((c, i) => { const d = document.createElement('button'); d.className = 'cd'; d.style.background = c.c; d.title = c.n; d.onclick = () => { send('color', null, i); }; box.appendChild(d); });
+  }
+  [...$('colors').children].forEach((d, i) => d.classList.toggle('on', i === 0 ? s.color == null : s.color === i - 1));
+  if (!brightDrag) { $('bright').value = s.bright; paintRange(); }
+  [['tempo', s.tempo], ['strobe', s.strobe]].forEach(([id, v]) => [...$(id).children].forEach(b => b.classList.toggle('on', +b.dataset.v === v)));
+}
+function paintRange() { $('bright').style.setProperty('--p', $('bright').value * 100 + '%'); }
+
+// beat dots + connection, smooth on the phone between the Mac's updates
+function tick() {
+  const age = performance.now() - rxAt, ok = S && age < 3000;
+  $('conn').classList.toggle('ok', !!ok);
+  if (!$('ctl').hidden) showWarn(!S ? 'Warte auf den Mac … Ist Lights dort offen?' : !ok ? 'Keine Verbindung zum Mac – Lights dort offen? Gleiches WLAN?' : '');
+  if (ok) { const b = Math.floor(S.beat + age / 1000 / S.per); [...$('beats').children].forEach((el, i) => el.classList.toggle('on', ((b % 4) + 4) % 4 === i)); }
+  requestAnimationFrame(tick);
+}
+requestAnimationFrame(tick);
+
+// ---------------------------------------------------------------- controls
+$('bankSeg').querySelectorAll('button').forEach(b => b.onclick = () => { bank = +b.dataset.b; $('bankSeg').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); padsKey = ''; renderPads(); });
+$('drop').onpointerdown = e => { e.preventDefault(); $('drop').classList.add('down'); send('drop'); navigator.vibrate?.(30); };
+$('drop').onpointerup = $('drop').onpointercancel = () => $('drop').classList.remove('down');
+$('auto').onclick = () => send('auto');
+let brightT = 0;
+$('bright').oninput = () => { brightDrag = true; paintRange(); const t = performance.now(); if (t - brightT > 80) { brightT = t; send('bright', null, +$('bright').value); } };
+$('bright').onchange = () => { send('bright', null, +$('bright').value); setTimeout(() => brightDrag = false, 600); };
+['tempo', 'strobe'].forEach(id => $(id).querySelectorAll('button').forEach(b => b.onclick = () => send(id, null, +b.dataset.v)));
+document.addEventListener('gesturestart', e => e.preventDefault());
+
+start();
+</script>
+</body>
+</html>

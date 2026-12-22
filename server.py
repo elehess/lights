@@ -1,0 +1,714 @@
+#!/usr/bin/env python3
+"""
+Pixel VJ local server
+ - serves this folder on http://localhost:8080
+ - OS2L bridge: VirtualDJ sends beats / buttons via TCP (port 8765),
+   the page receives them via Server-Sent Events on /events
+ - announces itself via Bonjour (_os2l._tcp) so VirtualDJ finds it automatically
+No dependencies, plain Python 3.
+"""
+import hmac, json, os, queue, re, secrets, shutil, socketserver, subprocess, sys, tempfile, threading, time, zipfile
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+
+HTTP_PORT = int(os.environ.get("PORT", 8080))
+OS2L_PORT = int(os.environ.get("OS2L_PORT", 8765))
+ROOT = os.path.dirname(os.path.abspath(__file__))
+
+clients, clients_lock = [], threading.Lock()
+stats = {"os2l_connections": 0, "last_event": None}
+import collections
+raw_cmds = collections.deque(maxlen=400)     # last deck messages, for /debug/cmds
+VDJ_HOME = os.path.expanduser("~/Library/Application Support/VirtualDJ")
+HISTORY_DIR = os.path.join(VDJ_HOME, "History")
+VDJ_DB = os.path.join(VDJ_HOME, "database.xml")
+LIBRARY = os.path.realpath(os.path.expanduser(os.environ.get("LIBRARY", "~/Desktop/Musike")))
+# Shows live OUTSIDE this app folder so they survive anything that happens to the app.
+SHOWS_DIR = os.path.expanduser("~/Documents/LIGHTS Shows")
+SHOWS = os.path.join(SHOWS_DIR, "shows.json")
+AUDIO_EXT = (".mp3", ".wav", ".m4a", ".aif", ".aiff", ".flac", ".ogg")
+history = {"items": [], "file": None, "mtime": None}
+shows_lock = threading.Lock()
+
+
+def broadcast(msg: dict):
+    data = json.dumps(msg, ensure_ascii=False)
+    with clients_lock:
+        for q in list(clients):
+            try:
+                q.put_nowait(data)
+            except queue.Full:
+                pass
+
+
+# ---------------------------------------------------------------- VirtualDJ history (what is playing)
+def read_history():
+    """Newest History/*.m3u: '#EXTVDJ:<time>..<artist>..<title>..' followed by the file path."""
+    try:
+        files = [os.path.join(HISTORY_DIR, f) for f in os.listdir(HISTORY_DIR) if f.endswith(".m3u")]
+        newest = max(files, key=os.path.getmtime)
+    except (OSError, ValueError):
+        return None, None, []
+    mt = os.path.getmtime(newest)
+    items, meta = [], None
+    with open(newest, encoding="utf-8", errors="ignore") as fh:
+        for ln in fh:
+            ln = ln.strip()
+            if ln.startswith("#EXTVDJ:"):
+                tag = lambda k: (re.search(f"<{k}>(.*?)</{k}>", ln) or [None, ""])[1]
+                meta = {"artist": tag("artist"), "title": tag("title"), "remix": tag("remix"),
+                        "at": int(tag("lastplaytime") or 0), "time": tag("time")}
+            elif ln and not ln.startswith("#"):
+                items.append({**(meta or {}), "path": ln})
+                meta = None
+    return newest, mt, items[-12:]
+
+
+def watch_history():
+    """VirtualDJ appends a song once it has played for `historyDelay` seconds."""
+    while True:
+        f, mt, items = read_history()
+        if (f, mt) != (history["file"], history["mtime"]):
+            history.update(file=f, mtime=mt, items=items)
+            broadcast({"evt": "history", "items": items})
+            if items:
+                print(f"[SONG] {items[-1].get('artist')} - {items[-1].get('title')}", flush=True)
+        time.sleep(1)
+
+
+# ---------------------------------------------------------------- music library + VirtualDJ beat grid
+_db_cache = {"mtime": None, "songs": {}}
+
+
+def vdj_db():
+    """FilePath -> {bpm, spb, phase, key, length, breaks} from VirtualDJ's database.xml (its beat grid)."""
+    try:
+        mt = os.path.getmtime(VDJ_DB)
+    except OSError:
+        return {}
+    if mt == _db_cache["mtime"]:
+        return _db_cache["songs"]
+    import xml.etree.ElementTree as ET
+    out = {}
+    try:
+        for s in ET.parse(VDJ_DB).getroot().iter("Song"):
+            p = s.get("FilePath", "")
+            if not p.startswith(LIBRARY):
+                continue
+            d, sc, inf, tg = {}, s.find("Scan"), s.find("Infos"), s.find("Tags")
+            if tg is not None:
+                d.update(artist=tg.get("Author", ""), title=tg.get("Title", ""), remix=tg.get("Remix", ""))
+            if inf is not None and inf.get("SongLength"):
+                d["length"] = float(inf.get("SongLength"))
+            if sc is not None and sc.get("Bpm"):
+                spb = float(sc.get("Bpm"))
+                d.update(spb=spb, bpm=round(60 / spb, 2), phase=float(sc.get("Phase") or 0), key=sc.get("Key", ""))
+            d["breaks"] = [{"name": poi.get("Name", ""), "pos": float(poi.get("Pos"))}
+                           for poi in s.findall("Poi") if poi.get("Type") == "remix" and poi.get("Pos")]
+            out[p] = d
+    except Exception as e:  # never let a damaged DB take the server down
+        print("[DB]", e, flush=True)
+    _db_cache.update(mtime=mt, songs=out)
+    return out
+
+
+def library():
+    db, songs, folders = vdj_db(), [], []
+    for dirpath, dirnames, filenames in os.walk(LIBRARY):
+        dirnames[:] = sorted(d for d in dirnames if not d.startswith("."))
+        rel = os.path.relpath(dirpath, LIBRARY)
+        folder = "" if rel == "." else rel
+        n = 0
+        for fn in sorted(filenames):
+            if fn.startswith(".") or not fn.lower().endswith(AUDIO_EXT):
+                continue
+            full = os.path.join(dirpath, fn)
+            base = os.path.splitext(fn)[0]
+            info = db.get(full, {})
+            artist, title = info.get("artist", ""), info.get("title", "")
+            if not title:
+                artist, _, title = base.partition(" - ") if " - " in base else ("", "", base)
+            songs.append({"path": full, "folder": folder, "file": fn, "artist": artist, "title": title,
+                          "remix": info.get("remix", ""), "bpm": info.get("bpm"), "spb": info.get("spb"),
+                          "phase": info.get("phase"), "key": info.get("key", ""), "length": info.get("length"),
+                          "breaks": info.get("breaks", [])})
+            n += 1
+        if folder:
+            folders.append({"path": folder, "name": os.path.basename(folder), "depth": folder.count(os.sep), "count": n})
+    return {"root": LIBRARY, "folders": folders, "songs": songs}
+
+
+# ---------------------------------------------------------------- shows (one file, merged per song, with backups)
+def load_shows():
+    try:
+        with open(SHOWS, encoding="utf-8") as fh:
+            return json.load(fh)
+    except (OSError, ValueError):
+        return {}
+
+
+def save_show(path, show):
+    with shows_lock:
+        data = load_shows()
+        if show is None:
+            data.pop(path, None)
+        else:
+            show["updated"] = int(time.time())
+            data[path] = show
+        os.makedirs(os.path.join(SHOWS_DIR, "Backups"), exist_ok=True)
+        if os.path.exists(SHOWS):  # keep the last 50 versions
+            stamp = time.strftime("%Y%m%d-%H%M%S")
+            bdir = os.path.join(SHOWS_DIR, "Backups")
+            with open(SHOWS, "rb") as src, open(os.path.join(bdir, f"shows-{stamp}.json"), "wb") as dst:
+                dst.write(src.read())
+            for old in sorted(os.listdir(bdir))[:-50]:
+                os.remove(os.path.join(bdir, old))
+        tmp = SHOWS + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as fh:
+            json.dump(data, fh, ensure_ascii=False, indent=1)
+        os.replace(tmp, SHOWS)
+        return data
+
+
+# ---------------------------------------------------------------- version + updates (GitHub releases)
+def app_version():
+    try:
+        with open(os.path.join(ROOT, "VERSION")) as fh:
+            return fh.read().strip()
+    except OSError:
+        return None                       # running from the source folder, not an installed app
+
+
+def update_repo():
+    try:
+        with open(os.path.join(ROOT, "update.json")) as fh:
+            return json.load(fh).get("repo")
+    except (OSError, ValueError):
+        return None
+
+
+def vtuple(v):
+    return tuple(int(x) for x in re.findall(r"\d+", v or "0")[:3])
+
+
+def curl(args, timeout=20):
+    """System curl (uses the macOS certificate store, unlike some Python installs)."""
+    return subprocess.run(["curl", "-fsSL", "-m", str(timeout), *args], capture_output=True, check=True).stdout
+
+
+_upd = {"at": 0, "info": None, "busy": False}
+
+
+def check_update(force=False):
+    ver, repo = app_version(), update_repo()
+    base = {"version": ver or "dev", "repo": repo}
+    if not ver or not repo:
+        return {**base, "available": False, "reason": "dev" if not ver else "norepo"}
+    if force or time.time() - _upd["at"] > 600:
+        try:
+            d = json.loads(curl(["-H", "Accept: application/vnd.github+json",
+                                 f"https://api.github.com/repos/{repo}/releases/latest"], 10))
+            tag = d.get("tag_name", "").lstrip("v")
+            asset = next((a for a in d.get("assets", []) if a.get("name") == f"lights-update-{tag}.zip"), None)
+            _upd["info"] = {"latest": tag, "notes": d.get("body") or "", "date": d.get("published_at"),
+                            "url": asset and asset["browser_download_url"]}
+            _upd["at"] = time.time()
+        except Exception as e:
+            return {**base, "available": False, "error": "offline"}
+    i = _upd["info"] or {}
+    return {**base, **i, "available": bool(i.get("url")) and vtuple(i.get("latest")) > vtuple(ver)}
+
+
+def install_update():
+    """Download the release zip, check it, copy it over the app folder, restart."""
+    info = check_update(force=True)
+    if not info.get("available"):
+        raise RuntimeError("Kein Update verfügbar")
+    url = info["url"]
+    if not url.startswith(f"https://github.com/{info['repo']}/releases/download/"):
+        raise RuntimeError("Unerwartete Download-Adresse")
+    tmp = tempfile.mkdtemp(prefix="lights-update-")
+    try:
+        zpath = os.path.join(tmp, "u.zip")
+        curl(["-o", zpath, url], 120)
+        out = os.path.join(tmp, "x")
+        with zipfile.ZipFile(zpath) as z:
+            for n in z.namelist():
+                if n.startswith("/") or ".." in n.split("/"):
+                    raise RuntimeError("Update-Datei ist beschädigt")
+            z.extractall(out)
+        with open(os.path.join(out, "VERSION")) as fh:
+            if fh.read().strip() != info["latest"]:
+                raise RuntimeError("Versionsnummer passt nicht")
+        for need in ("server.py", "pixel/lights.html"):
+            if not os.path.isfile(os.path.join(out, need)):
+                raise RuntimeError("Update ist unvollständig")
+        for dp, _, fns in os.walk(out):
+            for fn in fns:
+                src = os.path.join(dp, fn); rel = os.path.relpath(src, out)
+                dst = os.path.join(ROOT, rel)
+                os.makedirs(os.path.dirname(dst), exist_ok=True)
+                shutil.copy2(src, dst + ".new"); os.replace(dst + ".new", dst)
+        print(f"[UPDATE] installed {info['latest']}", flush=True)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    threading.Timer(0.6, restart).start()
+    return info["latest"]
+
+
+def restart():
+    """Replace this process with the new server.py (sockets close on exec, ports are reusable)."""
+    if BONJOUR["p"]:
+        BONJOUR["p"].terminate()
+    os.execv(sys.executable, [sys.executable, "-u", os.path.join(ROOT, "server.py")])
+
+
+BONJOUR = {"p": None}
+
+
+# ---------------------------------------------------------------- phone remote (pairing + live state)
+REMOTE_FILE = os.path.expanduser("~/Library/Application Support/Lights/remote-devices.json")
+MAX_PHONES = 3
+remote_lock = threading.Lock()
+pending = {}                         # pairing requests: id -> {secret, code, name, at, state, token}
+phones = []                          # [(device_id, queue)] = open phone connections
+page_state = {}                      # page id -> {at, bt, s}
+REMOTE_ACTIONS = {"press", "release", "drop", "color", "bright", "tempo", "strobe", "auto", "releaseAll"}
+
+
+def load_devices():
+    try:
+        with open(REMOTE_FILE) as fh:
+            return json.load(fh).get("devices", [])
+    except (OSError, ValueError):
+        return []
+
+
+devices = load_devices()
+
+
+def save_devices():
+    os.makedirs(os.path.dirname(REMOTE_FILE), exist_ok=True)
+    tmp = REMOTE_FILE + ".tmp"
+    with open(tmp, "w") as fh:
+        json.dump({"devices": devices}, fh, indent=1)
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, REMOTE_FILE)
+
+
+def device_by_token(tok):
+    if not tok:
+        return None
+    for d in devices:
+        if hmac.compare_digest(d["token"], tok):
+            return d
+    return None
+
+
+def lan_urls():
+    host = subprocess.run(["scutil", "--get", "LocalHostName"], capture_output=True, text=True).stdout.strip()
+    ip = ""
+    for ifc in ("en0", "en1", "en2"):
+        ip = subprocess.run(["ipconfig", "getifaddr", ifc], capture_output=True, text=True).stdout.strip()
+        if ip:
+            break
+    return {"host": f"http://{host}.local:{HTTP_PORT}/r" if host else None, "ip": f"http://{ip}:{HTTP_PORT}/r" if ip else None}
+
+
+_qr_cache = {}
+
+
+def qr_svg(text):
+    """QR code as SVG, drawn by macOS itself (CoreImage) – no extra libraries."""
+    if text in _qr_cache:
+        return _qr_cache[text]
+    js = """ObjC.import('CoreImage'); ObjC.import('AppKit');
+function run(argv) { const f = $.CIFilter.filterWithName('CIQRCodeGenerator');
+  f.setValueForKey($(argv[0]).dataUsingEncoding($.NSUTF8StringEncoding), 'inputMessage'); f.setValueForKey($('M'), 'inputCorrectionLevel');
+  const r = $.NSBitmapImageRep.alloc.initWithCIImage(f.outputImage), w = r.pixelsWide, h = r.pixelsHigh, rows = [];
+  for (let y = 0; y < h; y++) { let s = ''; for (let x = 0; x < w; x++) s += r.colorAtXY(x, y).brightnessComponent < .5 ? '1' : '0'; rows.push(s); }
+  return rows.join('\\n'); }"""
+    rows = subprocess.run(["osascript", "-l", "JavaScript", "-e", js, text], capture_output=True, text=True).stdout.split()
+    n = len(rows)
+    path = "".join(f"M{x},{y}h1v1h-1z" for y, r in enumerate(rows) for x, c in enumerate(r) if c == "1")
+    svg = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="-2 -2 {n + 4} {n + 4}" shape-rendering="crispEdges"><rect x="-2" y="-2" width="{n + 4}" height="{n + 4}" fill="#fff"/><path d="{path}" fill="#000"/></svg>'
+    _qr_cache[text] = svg
+    return svg
+
+
+def devices_public():
+    online = {}
+    with remote_lock:
+        for did, _ in phones:
+            online[did] = online.get(did, 0) + 1
+    return [{"id": d["id"], "name": d["name"], "added": d["added"], "seen": d.get("seen"), "online": d["id"] in online} for d in devices]
+
+
+def broadcast_devices():
+    broadcast({"evt": "devices", "devices": devices_public(), "max": MAX_PHONES})
+
+
+def phone_send(msg, only=None):
+    data = json.dumps(msg, ensure_ascii=False)
+    with remote_lock:
+        for did, q in list(phones):
+            if only and did != only:
+                continue
+            try:
+                q.put_nowait(data)
+            except queue.Full:
+                pass
+
+
+def best_page_state():
+    """Several Lights windows may be open – phones see the one that drives the most lights."""
+    now_ = time.time()
+    live = [p for p in page_state.values() if now_ - p["at"] < 5]
+    return max(live, key=lambda p: (p["bt"], p["at"]))["s"] if live else None
+
+
+class Handler(SimpleHTTPRequestHandler):
+    def __init__(self, *a, **kw):
+        super().__init__(*a, directory=ROOT, **kw)
+
+    def log_message(self, *a):
+        pass
+
+    def is_local(self):
+        return self.client_address[0] in ("127.0.0.1", "::1")
+
+    def cookie_token(self):
+        m = re.search(r"(?:^|;\s*)lt=([0-9a-f]{64})", self.headers.get("Cookie", ""))
+        return m and m.group(1)
+
+    def deny(self):
+        self.send_response(403); self.send_header("Content-Length", "0"); self.end_headers()
+
+    def read_json(self):
+        n = int(self.headers.get("Content-Length", 0) or 0)
+        return json.loads(self.rfile.read(min(n, 200000)) or b"{}")
+
+    def sse_headers(self):
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.send_header("Cache-Control", "no-cache")
+        self.end_headers()
+
+    def do_HEAD(self):
+        if not self.is_local():
+            return self.deny()
+        return super().do_HEAD()
+
+    def do_GET(self):
+        from urllib.parse import urlparse, parse_qs
+        u = urlparse(self.path)
+        # ---- phone remote: the only things reachable from the network
+        if u.path in ("/r", "/r/"):
+            self.path = "/pixel/remote.html"; return super().do_GET()
+        if u.path == "/remote/icon.png":
+            self.path = "/pixel/remote-icon.png"; return super().do_GET()
+        if u.path == "/remote/manifest.json":
+            return self.send_json({"name": "Lights", "short_name": "Lights", "start_url": "/r", "scope": "/",
+                                   "display": "standalone", "orientation": "any", "background_color": "#000000",
+                                   "theme_color": "#000000", "icons": [{"src": "/remote/icon.png", "sizes": "512x512", "type": "image/png"}]})
+        if u.path == "/remote/me":
+            d = device_by_token(self.cookie_token())
+            return self.send_json({"paired": bool(d), "name": d and d["name"], "mac": best_page_state() is not None})
+        if u.path == "/remote/pair":
+            q = parse_qs(u.query); p = pending.get(q.get("id", [""])[0])
+            if not p or not hmac.compare_digest(p["secret"], q.get("s", [""])[0]):
+                return self.send_json({"state": "gone"})
+            if p["state"] == "ok":
+                pending.pop(q["id"][0], None)
+                body = json.dumps({"state": "ok"}).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Set-Cookie", f"lt={p['token']}; Max-Age=31536000; Path=/; HttpOnly; SameSite=Strict")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers(); self.wfile.write(body); return
+            return self.send_json({"state": p["state"]})
+        if u.path == "/remote/events":
+            d = device_by_token(self.cookie_token())
+            if not d:
+                return self.deny()
+            self.sse_headers()
+            q = queue.Queue(maxsize=64)
+            with remote_lock:
+                phones.append((d["id"], q))
+            d["seen"] = int(time.time())
+            broadcast_devices()
+            st = best_page_state()
+            q.put_nowait(json.dumps({"evt": "hello", "name": d["name"], "mac": st is not None}))
+            if st:
+                q.put_nowait(json.dumps({"evt": "state", "s": st}))
+            try:
+                while True:
+                    try:
+                        self.wfile.write(f"data: {q.get(timeout=8)}\n\n".encode())
+                    except queue.Empty:
+                        self.wfile.write(b": ping\n\n")
+                    self.wfile.flush()
+            except (BrokenPipeError, ConnectionResetError, OSError):
+                pass
+            finally:
+                with remote_lock:
+                    phones.remove((d["id"], q))
+                broadcast({"evt": "remote", "a": "releaseAll", "dev": d["id"]})   # never leave a held pad stuck
+                broadcast_devices()
+            return
+        if not self.is_local():
+            return self.deny()
+        # ---- everything below: only this Mac
+        if u.path == "/update/check":
+            return self.send_json(check_update(parse_qs(u.query).get("force") == ["1"]))
+        if u.path == "/remote/devices":
+            urls = lan_urls()
+            return self.send_json({"devices": devices_public(), "max": MAX_PHONES, **urls,
+                                   "qr": qr_svg(urls["host"] or urls["ip"] or "")})
+        if self.path == "/events":
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.send_header("Cache-Control", "no-cache")
+            self.end_headers()
+            q = queue.Queue(maxsize=256)
+            with clients_lock:
+                clients.append(q)
+            q.put_nowait(json.dumps({"evt": "history", "items": history["items"]}))
+            q.put_nowait(json.dumps({"evt": "devices", "devices": devices_public(), "max": MAX_PHONES}))
+            try:
+                while True:
+                    try:
+                        data = q.get(timeout=10)
+                        self.wfile.write(f"data: {data}\n\n".encode())
+                    except queue.Empty:
+                        self.wfile.write(b": ping\n\n")
+                    self.wfile.flush()
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+            finally:
+                with clients_lock:
+                    clients.remove(q)
+            return
+        if self.path == "/debug/cmds":
+            body = json.dumps(list(raw_cmds)).encode()
+            self.send_response(200); self.send_header("Content-Type", "application/json"); self.end_headers(); self.wfile.write(body)
+            return
+        if self.path == "/status":
+            body = json.dumps({**stats, "browser_clients": len(clients), "version": app_version() or "dev"}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        if u.path == "/api/library":
+            return self.send_json(library())
+        if u.path == "/api/shows":
+            return self.send_json(load_shows())
+        if u.path == "/api/audio":
+            return self.send_audio(parse_qs(u.query).get("p", [""])[0])
+        return super().do_GET()
+
+    def send_json(self, obj, code=200):
+        body = json.dumps(obj, ensure_ascii=False).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def send_audio(self, p):
+        real = os.path.realpath(p)
+        if not real.startswith(LIBRARY + os.sep) or not real.lower().endswith(AUDIO_EXT) or not os.path.isfile(real):
+            self.send_response(404); self.end_headers(); return
+        size = os.path.getsize(real)
+        start, end = 0, size - 1
+        m = re.match(r"bytes=(\d*)-(\d*)", self.headers.get("Range", ""))
+        if m:
+            if m.group(1):
+                start = int(m.group(1)); end = int(m.group(2)) if m.group(2) else end
+            else:
+                start = size - int(m.group(2))
+        end = min(end, size - 1)
+        ext = os.path.splitext(real)[1].lower()
+        ctype = {".mp3": "audio/mpeg", ".wav": "audio/wav", ".m4a": "audio/mp4", ".flac": "audio/flac",
+                 ".ogg": "audio/ogg"}.get(ext, "audio/aiff")
+        self.send_response(206 if m else 200)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Accept-Ranges", "bytes")
+        self.send_header("Content-Length", str(end - start + 1))
+        if m:
+            self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+        self.end_headers()
+        try:
+            with open(real, "rb") as fh:
+                fh.seek(start); left = end - start + 1
+                while left > 0:
+                    chunk = fh.read(min(65536, left))
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk); left -= len(chunk)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+
+    def do_POST(self):
+        # ---- phone remote
+        if self.path == "/remote/pair":
+            try:
+                name = str(self.read_json().get("name") or "Handy").strip()[:24] or "Handy"
+            except ValueError:
+                return self.send_json({"ok": False}, 400)
+            now_ = time.time()
+            for k in [k for k, p in pending.items() if now_ - p["at"] > 180]:
+                pending.pop(k, None)
+            if len(pending) >= 4:
+                return self.send_json({"ok": False, "error": "busy"}, 429)
+            pid, sec, code = secrets.token_hex(6), secrets.token_hex(16), f"{secrets.randbelow(10000):04d}"
+            pending[pid] = {"secret": sec, "code": code, "name": name, "at": now_, "state": "wait", "token": None}
+            broadcast({"evt": "pair", "id": pid, "name": name, "code": code})
+            return self.send_json({"ok": True, "id": pid, "s": sec, "code": code})
+        if self.path == "/remote/cmd":
+            d = device_by_token(self.cookie_token())
+            if not d:
+                return self.deny()
+            try:
+                c = self.read_json()
+            except ValueError:
+                return self.send_json({"ok": False}, 400)
+            if c.get("a") not in REMOTE_ACTIONS:
+                return self.send_json({"ok": False}, 400)
+            msg = {"evt": "remote", "a": c["a"], "dev": d["id"], "name": d["name"]}
+            if isinstance(c.get("id"), str):
+                msg["id"] = c["id"][:20]
+            if isinstance(c.get("v"), (int, float, str)) or c.get("v") is None:
+                msg["v"] = c.get("v")
+            broadcast(msg)
+            return self.send_json({"ok": True, "mac": best_page_state() is not None})
+        if not self.is_local():
+            return self.deny()
+        # ---- everything below: only this Mac
+        if self.path == "/remote/approve":
+            c = self.read_json(); p = pending.get(c.get("id"))
+            if not p or p["state"] != "wait":
+                return self.send_json({"ok": False, "error": "gone"})
+            if not c.get("ok"):
+                p["state"] = "no"; return self.send_json({"ok": True})
+            if len(devices) >= MAX_PHONES:
+                return self.send_json({"ok": False, "error": "full"})
+            tok = secrets.token_hex(32)
+            devices.append({"id": secrets.token_hex(4), "name": p["name"], "token": tok, "added": int(time.time())})
+            save_devices()
+            p.update(state="ok", token=tok)
+            broadcast_devices()
+            return self.send_json({"ok": True})
+        if self.path == "/remote/forget":
+            did = self.read_json().get("id")
+            devices[:] = [d for d in devices if d["id"] != did]
+            save_devices()
+            phone_send({"evt": "bye"}, only=did)
+            broadcast_devices()
+            return self.send_json({"ok": True})
+        if self.path == "/remote/state":
+            c = self.read_json()
+            page_state[str(c.get("page"))[:20]] = {"at": time.time(), "bt": int(c.get("bt") or 0), "s": c.get("s")}
+            if len(page_state) > 8:
+                for k in sorted(page_state, key=lambda k: page_state[k]["at"])[:-8]:
+                    page_state.pop(k, None)
+            st = best_page_state()
+            if st is c.get("s"):
+                phone_send({"evt": "state", "s": st})
+            return self.send_json({"ok": True, "phones": len(phones)})
+        if self.path == "/update/install":
+            if _upd["busy"]:
+                return self.send_json({"ok": False, "error": "läuft schon"})
+            _upd["busy"] = True
+            try:
+                return self.send_json({"ok": True, "version": install_update()})
+            except Exception as e:
+                return self.send_json({"ok": False, "error": str(e)})
+            finally:
+                _upd["busy"] = False
+        if self.path == "/api/show":
+            try:
+                req = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0) or 0)))
+                path = req["path"]
+                assert isinstance(path, str) and (req.get("show") is None or isinstance(req["show"], dict))
+                data = save_show(path, req.get("show"))
+                return self.send_json({"ok": True, "count": len(data)})
+            except Exception as e:
+                return self.send_json({"ok": False, "error": str(e)}, 400)
+        self.send_response(404)
+        self.end_headers()
+
+
+class OS2LHandler(socketserver.BaseRequestHandler):
+    """OS2L = stream of JSON objects, e.g. {"evt":"beat","change":false,"pos":12,"bpm":126.0,"strength":0.8}"""
+
+    def handle(self):
+        stats["os2l_connections"] += 1
+        print(f"[OS2L] connected: {self.client_address[0]}", flush=True)
+        dec, buf = json.JSONDecoder(), ""
+        try:
+            while True:
+                chunk = self.request.recv(4096)
+                if not chunk:
+                    break
+                buf += chunk.decode("utf-8", "ignore")
+                while True:
+                    buf = buf.lstrip()
+                    if not buf:
+                        break
+                    try:
+                        obj, end = dec.raw_decode(buf)
+                    except json.JSONDecodeError:
+                        break  # wait for more data
+                    buf = buf[end:]
+                    if isinstance(obj, dict):
+                        if obj.get("evt") == "cmd":       # deck data, 5x per second
+                            stats["decks"] = stats.get("decks", 0) + 1
+                            raw_cmds.append([round(time.time(), 3), obj.get("id"), obj.get("param")])
+                            broadcast(obj)
+                            continue
+                        stats["last_event"] = obj
+                        if obj.get("evt") == "beat": raw_cmds.append([round(time.time(), 3), "beat", obj.get("pos"), obj.get("bpm"), obj.get("change")])
+                        broadcast(obj)
+                        if obj.get("evt") != "beat" or obj.get("change") or obj.get("pos", 0) % 32 == 0:
+                            print(f"[OS2L] {obj}", flush=True)
+        finally:
+            stats["os2l_connections"] -= 1
+            print("[OS2L] disconnected", flush=True)
+
+
+def main():
+    socketserver.ThreadingTCPServer.allow_reuse_address = True
+    os2l = socketserver.ThreadingTCPServer(("0.0.0.0", OS2L_PORT), OS2LHandler)
+    os2l.daemon_threads = True
+    threading.Thread(target=os2l.serve_forever, daemon=True).start()
+    threading.Thread(target=watch_history, daemon=True).start()
+
+    bonjour = None
+    try:  # macOS: announce so VirtualDJ auto-discovers the OS2L receiver
+        if os.environ.get("NO_BONJOUR") != "1":     # test servers must not attract VirtualDJ
+            bonjour = subprocess.Popen(["dns-sd", "-R", "Pixel VJ", "_os2l._tcp", "local", str(OS2L_PORT)],
+                                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            BONJOUR["p"] = bonjour
+    except FileNotFoundError:
+        pass
+
+    ThreadingHTTPServer.daemon_threads = True
+    # Reachable in the local network for the phone remote; everything except /r and /remote/* answers
+    # only to this Mac, and phones need to be accepted in the app first.
+    http = ThreadingHTTPServer(("0.0.0.0", HTTP_PORT), Handler)
+    print(f"Lights {app_version() or 'dev'}", flush=True)
+    print(f"Pixel VJ:  http://localhost:{HTTP_PORT}/pixel/", flush=True)
+    print(f"OS2L in:   port {OS2L_PORT} (Bonjour _os2l._tcp)", flush=True)
+    try:
+        http.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        if bonjour:
+            bonjour.terminate()
+
+
+if __name__ == "__main__":
+    main()

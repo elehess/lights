@@ -1,0 +1,7 @@
+dist/
+design/
+build/AppIcon.iconset/
+build/AppIcon_preview.png
+__pycache__/
+.DS_Store
+VERSION

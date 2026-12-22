@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Liquid Silver – Audio Reactive</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif; }
+  canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
+  body.ui-hidden { cursor: none; }
+  #ui {
+    position: fixed; left: 20px; bottom: 20px; z-index: 2;
+    width: 300px; padding: 16px; border-radius: 14px;
+    background: rgba(15,15,18,.55); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+    border: 1px solid rgba(255,255,255,.12); color: #eee; font-size: 12px;
+    transition: opacity .3s, transform .3s;
+  }
+  body.ui-hidden #ui { opacity: 0; pointer-events: none; transform: translateY(10px); }
+  #ui h1 { font-size: 13px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; margin: 0 0 12px; color: #fff; }
+  label { display: block; margin: 10px 0 4px; color: #aaa; }
+  select, button { width: 100%; box-sizing: border-box; font: inherit; color: #fff; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.15); border-radius: 8px; padding: 8px; }
+  select option { color: #000; }
+  button { cursor: pointer; }
+  button:hover { background: rgba(255,255,255,.16); }
+  .row { display: flex; gap: 8px; margin-top: 12px; }
+  .row button { flex: 1; }
+  input[type=range] { width: 100%; accent-color: #ccc; }
+  .meters { display: flex; gap: 6px; margin-top: 12px; height: 36px; align-items: flex-end; }
+  .meter { flex: 1; background: rgba(255,255,255,.08); border-radius: 4px; height: 100%; position: relative; overflow: hidden; }
+  .meter i { position: absolute; left: 0; right: 0; bottom: 0; background: linear-gradient(#fff, #888); height: 0; }
+  .meter span { position: absolute; top: 2px; left: 0; right: 0; text-align: center; font-size: 9px; color: #999; z-index: 1; mix-blend-mode: difference; }
+  .hint { margin-top: 10px; color: #777; font-size: 11px; }
+  #status { margin-top: 8px; color: #c9a; min-height: 1em; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div id="ui">
+  <h1>Liquid Silver</h1>
+  <label for="device">Audioeingang</label>
+  <select id="device"><option value="">– erst „Start“ drücken –</option></select>
+  <div class="row"><button id="start">▶ Start</button></div>
+
+  <label>Bass-Wumms <span id="bassVal"></span></label>
+  <input type="range" id="bassAmt" min="0" max="3" step="0.05" value="1.3">
+  <label>Kick-Schwelle (niedriger = mehr Kicks)</label>
+  <input type="range" id="kickThr" min="0.3" max="3" step="0.05" value="1.2">
+  <label>Pump-Länge</label>
+  <input type="range" id="pumpLen" min="0.04" max="0.4" step="0.01" value="0.13">
+  <label>Empfindlichkeit (Gain)</label>
+  <input type="range" id="gain" min="0.2" max="5" step="0.05" value="1.5">
+  <label>Flow-Speed</label>
+  <input type="range" id="speed" min="0" max="3" step="0.05" value="1">
+  <label>Kontrast</label>
+  <input type="range" id="contrast" min="0" max="1" step="0.01" value="0.55">
+
+  <div class="meters">
+    <div class="meter"><span>BASS</span><i id="mB"></i></div>
+    <div class="meter"><span>MID</span><i id="mM"></i></div>
+    <div class="meter"><span>HIGH</span><i id="mH"></i></div>
+    <div class="meter"><span>KICK</span><i id="mK"></i></div>
+  </div>
+
+  <div class="row">
+    <button id="fs">⛶ Fullscreen</button>
+    <button id="hide">Ausblenden</button>
+  </div>
+  <div class="hint">F = Fullscreen · H = UI ein/aus · Doppelklick = Fullscreen</div>
+  <div id="status"></div>
+</div>
+
+<script id="vs" type="x-shader/x-vertex">
+attribute vec2 p;
+void main(){ gl_Position = vec4(p, 0.0, 1.0); }
+</script>
+
+<script id="fragShader" type="x-shader/x-fragment">
+precision highp float;
+uniform vec2  uRes;
+uniform float uTime;
+uniform float uBass;
+uniform float uMid;
+uniform float uHigh;
+uniform float uKick;
+uniform float uContrast;
+
+float hash(vec2 p){ p = fract(p*vec2(123.34, 456.21)); p += dot(p, p+45.32); return fract(p.x*p.y); }
+float noise(vec2 p){
+  vec2 i = floor(p), f = fract(p);
+  vec2 u = f*f*(3.0-2.0*f);
+  return mix(mix(hash(i), hash(i+vec2(1,0)), u.x),
+             mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), u.x), u.y);
+}
+float fbm(vec2 p){
+  float v = 0.0, a = 0.5;
+  mat2 m = mat2(1.6, 1.2, -1.2, 1.6);
+  for(int i=0;i<4;i++){ v += a*noise(p); p = m*p; a *= 0.5; }
+  return v;
+}
+// Domain-warped height field = the liquid surface
+float height(vec2 p){
+  float t = uTime;
+  vec2 q = vec2(fbm(p + vec2(0.0, t*0.10)),
+                fbm(p + vec2(5.2, 1.3) - t*0.08));
+  vec2 r = vec2(fbm(p + 2.6*q + vec2(1.7, 9.2) + t*0.14),
+                fbm(p + 2.6*q + vec2(8.3, 2.8) - t*0.11));
+  return fbm(p + 2.4*r);
+}
+
+void main(){
+  vec2 uv = (gl_FragCoord.xy - 0.5*uRes) / min(uRes.x, uRes.y);
+
+  // Bass pushes the surface "toward" the viewer: zoom + central bulge
+  float d2 = dot(uv, uv);
+  float bulge = uKick * 0.38 * exp(-d2 * 1.6) + uKick * 0.08 + uBass * 0.04;
+  vec2 p = uv * (1.0 - bulge);
+  p *= 0.85;
+
+  float h  = height(p);
+  float e  = 0.006;
+  float hx = height(p + vec2(e, 0.0));
+  float hy = height(p + vec2(0.0, e));
+
+  float amp = 0.9 + uBass * 1.6 + uKick * 1.2;
+  vec3 n = normalize(vec3(-(hx - h) / e * amp * 0.06,
+                          -(hy - h) / e * amp * 0.06, 1.0));
+
+  vec3 viewDir = normalize(vec3(uv * 0.3, -1.0));
+  vec3 r = reflect(viewDir, n);
+
+  // Chrome environment: soft studio gradient + sharp light bands
+  float sky = 0.5 + 0.5 * r.y;
+  float bandSharp = mix(0.6, 0.05, uContrast);
+  float band1 = smoothstep(-bandSharp, bandSharp, sin(r.x * 4.0 + r.y * 7.0 + h * 6.0 + uTime * 0.2));
+  float band2 = smoothstep(-bandSharp, bandSharp, sin(r.y * 11.0 - r.x * 3.0 + h * 3.0));
+  float env = mix(sky * 0.6, band1 * 0.75 + band2 * 0.35, 0.55 + 0.4 * uContrast);
+
+  // Specular highlights (two key lights)
+  vec3 L1 = normalize(vec3(-0.4, 0.6, 1.0));
+  vec3 L2 = normalize(vec3(0.6, -0.3, 1.0));
+  float sh = 40.0 + uHigh * 120.0;
+  float spec = pow(max(dot(r, L1), 0.0), sh) * 1.4 + pow(max(dot(r, L2), 0.0), sh * 1.5) * 0.8;
+
+  float fres = pow(1.0 - max(dot(n, -viewDir), 0.0), 3.0);
+
+  float lum = env + spec * (1.0 + uHigh * 1.5) + fres * 0.3;
+  lum = mix(lum, smoothstep(0.08, 0.92, lum), uContrast);   // crush to chrome look
+  lum *= 0.9 + uKick * 0.25;
+
+  // Cool silver tint
+  vec3 dark  = vec3(0.04, 0.05, 0.06);
+  vec3 light = vec3(0.92, 0.95, 1.0);
+  vec3 col = mix(dark, light, clamp(lum, 0.0, 1.2));
+  col += vec3(spec) * 0.25;
+
+  // Vignette
+  col *= 1.0 - 0.35 * smoothstep(0.4, 1.3, length(uv));
+
+  gl_FragColor = vec4(col, 1.0);
+}
+</script>
+
+<script>
+// ---------- WebGL setup ----------
+const canvas = document.getElementById('c');
+const gl = canvas.getContext('webgl', { antialias: false, powerPreference: 'high-performance' });
+const statusEl = document.getElementById('status');
+
+function compile(type, src) {
+  const s = gl.createShader(type);
+  gl.shaderSource(s, src); gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+  return s;
+}
+const prog = gl.createProgram();
+gl.attachShader(prog, compile(gl.VERTEX_SHADER, document.getElementById('vs').textContent));
+gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, document.getElementById('fragShader').textContent));
+gl.linkProgram(prog);
+if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+gl.useProgram(prog);
+
+const buf = gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 3,-1, -1,3]), gl.STATIC_DRAW);
+const loc = gl.getAttribLocation(prog, 'p');
+gl.enableVertexAttribArray(loc);
+gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+
+const U = {};
+['uRes','uTime','uBass','uMid','uHigh','uKick','uContrast'].forEach(n => U[n] = gl.getUniformLocation(prog, n));
+
+const RENDER_SCALE = 0.75; // lower = faster, higher = sharper
+function resize() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2) * RENDER_SCALE;
+  canvas.width = Math.floor(innerWidth * dpr);
+  canvas.height = Math.floor(innerHeight * dpr);
+  gl.viewport(0, 0, canvas.width, canvas.height);
+}
+addEventListener('resize', resize); resize();
+
+// ---------- Audio ----------
+let audioCtx, analyser, source, stream, freq;
+const deviceSel = document.getElementById('device');
+
+async function listDevices(selectedId) {
+  const devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audioinput');
+  deviceSel.innerHTML = '';
+  devs.forEach((d, i) => {
+    const o = document.createElement('option');
+    o.value = d.deviceId; o.textContent = d.label || `Eingang ${i + 1}`;
+    if (d.deviceId === selectedId) o.selected = true;
+    deviceSel.appendChild(o);
+  });
+}
+
+async function startAudio(deviceId) {
+  try {
+    if (stream) stream.getTracks().forEach(t => t.stop());
+    if (source) source.disconnect();
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: {
+        deviceId: deviceId ? { exact: deviceId } : undefined,
+        echoCancellation: false, noiseSuppression: false, autoGainControl: false
+      }
+    });
+    if (!audioCtx) {
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      analyser = audioCtx.createAnalyser();
+      analyser.fftSize = 2048;
+      analyser.smoothingTimeConstant = 0.15; // low = sharp transients
+      analyser.minDecibels = -90;
+      analyser.maxDecibels = -5;   // default -30 clips loud bass at 255 -> no dynamics
+      freq = new Uint8Array(analyser.frequencyBinCount);
+    }
+    await audioCtx.resume();
+    source = audioCtx.createMediaStreamSource(stream);
+    source.connect(analyser);
+    const activeId = stream.getAudioTracks()[0].getSettings().deviceId;
+    await listDevices(activeId);
+    statusEl.textContent = '';
+    document.getElementById('start').textContent = '● Läuft';
+  } catch (e) {
+    statusEl.textContent = 'Audio-Fehler: ' + e.message;
+  }
+}
+
+document.getElementById('start').onclick = () => startAudio(deviceSel.value);
+deviceSel.onchange = () => startAudio(deviceSel.value);
+navigator.mediaDevices?.addEventListener?.('devicechange', () => listDevices(deviceSel.value));
+
+function bandEnergy(loHz, hiHz) {
+  const nyq = audioCtx.sampleRate / 2, n = freq.length;
+  const a = Math.max(1, Math.floor(loHz / nyq * n)), b = Math.min(n - 1, Math.ceil(hiHz / nyq * n));
+  let s = 0;
+  for (let i = a; i <= b; i++) s += freq[i];
+  return s / ((b - a + 1) * 255);
+}
+
+// ---------- Controls ----------
+const $ = id => document.getElementById(id);
+const ctl = { bass: $('bassAmt'), gain: $('gain'), speed: $('speed'), contrast: $('contrast'), thr: $('kickThr'), pump: $('pumpLen') };
+
+function toggleFS() {
+  if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
+  else document.exitFullscreen?.();
+}
+function toggleUI() { document.body.classList.toggle('ui-hidden'); }
+$('fs').onclick = toggleFS;
+$('hide').onclick = toggleUI;
+canvas.addEventListener('dblclick', toggleFS);
+addEventListener('keydown', e => {
+  if (e.target.tagName === 'SELECT') return;
+  if (e.key === 'f' || e.key === 'F') toggleFS();
+  if (e.key === 'h' || e.key === 'H' || e.key === 'Escape' && document.body.classList.contains('ui-hidden')) toggleUI();
+});
+
+// ---------- Loop ----------
+let t = 0, last = performance.now();
+let bass = 0, mid = 0, high = 0, kick = 0;
+// beat detection state
+let prevBins = null, fluxMean = 0, fluxVar = 0, lastKickTime = -1, kickTarget = 0, armed = true, holdThr = 0;
+let bPeak = 0.01, bFloor = 0;   // adaptive range of the bass level
+
+// Spectral flux of the bass band: how much the low end *increased* since last frame.
+// A constant bass line gives ~0 flux; every kick hit gives a spike.
+function bassFlux(loHz, hiHz) {
+  const nyq = audioCtx.sampleRate / 2, n = freq.length;
+  const a = Math.max(1, Math.floor(loHz / nyq * n)), b = Math.min(n - 1, Math.ceil(hiHz / nyq * n));
+  if (!prevBins) prevBins = new Float32Array(n);
+  let f = 0;
+  for (let i = a; i <= b; i++) {
+    const d = freq[i] - prevBins[i];
+    if (d > 0) f += d;
+  }
+  for (let i = a; i <= b; i++) prevBins[i] = freq[i];
+  return f / ((b - a + 1) * 255);
+}
+
+function frame(now) {
+  const dt = Math.min((now - last) / 1000, 0.05); last = now;
+  const gain = +ctl.gain.value, bassAmt = +ctl.bass.value;
+  const sec = now / 1000;
+
+  let rb = 0, rm = 0, rh = 0, flux = 0;
+  if (analyser) {
+    analyser.getByteFrequencyData(freq);
+    rb = bandEnergy(30, 130) * gain;
+    rm = Math.min(1, bandEnergy(140, 2000) * gain);
+    rh = Math.min(1, bandEnergy(2000, 10000) * gain * 1.6);
+    flux = bassFlux(30, 160) * gain;
+  }
+
+  // --- Adaptive bass normalisation: map current level into its recent min..max range,
+  // so a constantly loud bass still swings 0..1 between hits instead of sitting at 1.
+  bPeak  = Math.max(rb, bPeak - (bPeak - bFloor) * dt * 0.5);
+  bFloor = Math.min(rb, bFloor + (bPeak - bFloor) * dt * 3.0);
+  const bassN = Math.max(0, Math.min(1, (rb - bFloor) / Math.max(0.05, bPeak - bFloor)));
+
+  // --- Onset detection: flux above adaptive threshold (mean + k * std over ~0.6 s)
+  const a = 1 - Math.exp(-dt / 0.6);
+  const thr = fluxMean + (+ctl.thr.value) * Math.sqrt(fluxVar) + 0.004;
+  holdThr *= Math.exp(-dt / 0.2);              // after a hit, demand a similar-sized hit
+  if (flux < fluxMean) armed = true;             // re-arm once flux has dropped back
+  if (armed && flux > thr && flux > holdThr && bassN > 0.5 && sec - lastKickTime > 0.2) {
+    lastKickTime = sec; armed = false; holdThr = flux * 0.75;
+    const vel = Math.min(1, 0.65 + (flux - thr) / Math.max(thr, 0.01) * 0.5);
+    kickTarget = Math.max(kickTarget, vel);
+  }
+  fluxMean += (flux - fluxMean) * a;
+  fluxVar  += ((flux - fluxMean) ** 2 - fluxVar) * a;
+
+  // Pump envelope: snaps in (~25 ms), falls back out within "Pump-Länge"
+  kickTarget *= Math.exp(-dt / +ctl.pump.value);
+  kick += (kickTarget - kick) * Math.min(1, dt * 40);
+
+  // envelopes: fast attack, slower release
+  const env = (cur, target, atk, rel) => cur + (target - cur) * (target > cur ? atk : rel);
+  bass = env(bass, bassN, 0.6, 0.25);
+  mid  = env(mid,  rm, 0.3, 0.06);
+  high = env(high, rh, 0.5, 0.1);
+
+  t += dt * (+ctl.speed.value) * (0.35 + mid * 1.6 + bass * 0.6);
+
+  gl.uniform2f(U.uRes, canvas.width, canvas.height);
+  gl.uniform1f(U.uTime, t);
+  gl.uniform1f(U.uBass, bass * bassAmt);
+  gl.uniform1f(U.uMid, mid);
+  gl.uniform1f(U.uHigh, high);
+  gl.uniform1f(U.uKick, kick * bassAmt);
+  gl.uniform1f(U.uContrast, +ctl.contrast.value);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+  if (!document.body.classList.contains('ui-hidden')) {
+    $('mB').style.height = (bass * 100) + '%';
+    $('mM').style.height = (mid * 100) + '%';
+    $('mH').style.height = (high * 100) + '%';
+    $('mK').style.height = (kick * 100) + '%';
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

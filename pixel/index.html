@@ -1,0 +1,1060 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PIXEL VJ</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  body { font: 11px/1.35 ui-monospace, "SF Mono", Menlo, monospace; color: #e8e0f0; }
+  canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; image-rendering: pixelated; }
+  body.ui-hidden { cursor: none; }
+  #ui {
+    position: fixed; right: 14px; top: 14px; bottom: 14px; z-index: 2; width: 300px;
+    overflow-y: auto; padding: 14px; box-sizing: border-box;
+    background: rgba(10,4,18,.72); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+    border: 1px solid rgba(255,80,140,.25); border-radius: 6px;
+    transition: opacity .25s, transform .25s;
+  }
+  body.ui-hidden #ui { opacity: 0; pointer-events: none; transform: translateX(12px); }
+  h1 { margin: 0 0 10px; font-size: 13px; letter-spacing: .25em; color: #ff4f8b; }
+  h2 { margin: 16px 0 6px; font-size: 10px; letter-spacing: .2em; color: #ff9a3c; font-weight: 600; border-top: 1px solid rgba(255,255,255,.08); padding-top: 10px; }
+  label { display: flex; justify-content: space-between; margin: 7px 0 2px; color: #a99bb8; }
+  select, button { font: inherit; color: #fff; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.14); border-radius: 3px; padding: 5px 6px; }
+  select { width: 100%; }
+  select option, select optgroup { color: #000; }
+  button { cursor: pointer; }
+  button:hover { background: rgba(255,79,139,.25); }
+  button.on { background: #ff4f8b; border-color: #ff4f8b; color: #12000a; font-weight: 700; }
+  .row { display: flex; gap: 6px; margin-top: 6px; }
+  .row > * { flex: 1; }
+  input[type=range] { width: 100%; accent-color: #ff4f8b; margin: 0; }
+  .slot { border: 1px solid rgba(255,255,255,.08); border-radius: 4px; padding: 6px; margin-top: 6px; }
+  .slot .row { margin-top: 4px; }
+  .slot .n { color: #ff9a3c; }
+  .meters { display: flex; gap: 4px; margin-top: 10px; height: 30px; }
+  .meter { flex: 1; background: rgba(255,255,255,.06); position: relative; overflow: hidden; }
+  .meter i { position: absolute; left: 0; right: 0; bottom: 0; height: 0; background: linear-gradient(#ffe08a, #ff4f8b 60%, #6a1bff); }
+  .meter span { position: absolute; top: 2px; width: 100%; text-align: center; font-size: 8px; color: #fff; z-index: 1; mix-blend-mode: difference; }
+  .hint { color: #6f6380; margin-top: 10px; font-size: 10px; }
+  #status { color: #ff9a3c; margin-top: 6px; min-height: 1em; }
+  .chk { display: flex; align-items: center; gap: 6px; margin-top: 8px; color: #a99bb8; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div id="ui">
+  <h1>PIXEL VJ</h1>
+  <div class="row">
+    <button id="modeCam" class="on">CAM</button>
+    <button id="modeGen">NO CAM</button>
+    <button id="modeWin">WINDOWS</button>
+  </div>
+  <div class="row"><button id="start">▶ START</button></div>
+  <div id="status"></div>
+
+  <h2>INPUTS</h2>
+  <label>Audio</label>
+  <select id="audioDev"><option value="">– Start drücken –</option></select>
+  <div id="camBox">
+    <label>Kamera</label>
+    <select id="camDev"><option value="">– Start drücken –</option></select>
+    <div class="row"><button id="bgBtn" title="Leeren Raum aufnehmen → nur Personen werden getrackt">Hintergrund merken (B)</button></div>
+  </div>
+
+  <h2>LAYERS</h2>
+  <div id="slots"></div>
+
+  <h2>WINDOWS</h2>
+  <label>Spawn-Rate</label>
+  <input type="range" id="winRate" min="0" max="3" step="0.05" value="1.2">
+  <label>Fenstergröße</label>
+  <input type="range" id="winSize" min="0.05" max="0.45" step="0.01" value="0.16">
+  <label>Lebensdauer</label>
+  <input type="range" id="winLife" min="0.2" max="5" step="0.1" value="1.6">
+  <label>Max. Fenster <span id="winMaxV"></span></label>
+  <input type="range" id="winMax" min="4" max="40" step="1" value="28">
+  <label>Palette-Tint</label>
+  <input type="range" id="winTint" min="0" max="1" step="0.05" value="0">
+
+  <h2>LOOK</h2>
+  <label>Palette</label>
+  <select id="palette"></select>
+  <label>Pixel-Raster <span id="gridV"></span></label>
+  <input type="range" id="grid" min="30" max="220" step="1" value="110">
+  <label>Schwelle (Tracking)</label>
+  <input type="range" id="thr" min="0" max="0.8" step="0.01" value="0.12">
+  <label>Trails</label>
+  <input type="range" id="trail" min="0" max="0.97" step="0.01" value="0.6">
+  <label>Kick-Zoom</label>
+  <input type="range" id="zoom" min="0" max="2" step="0.05" value="1">
+  <label>Glitch / RGB-Split</label>
+  <input type="range" id="glitch" min="0" max="2" step="0.05" value="0.8">
+  <label>Scanlines</label>
+  <input type="range" id="scan" min="0" max="1" step="0.05" value="0.4">
+  <label>Grob-Pixel (Post)</label>
+  <input type="range" id="pixel" min="1" max="16" step="1" value="1">
+
+  <h2>BEAT</h2>
+  <label>Kick-Schwelle</label>
+  <input type="range" id="kickThr" min="0.3" max="3" step="0.05" value="1.2">
+  <label>Pump-Länge</label>
+  <input type="range" id="pumpLen" min="0.04" max="0.4" step="0.01" value="0.13">
+  <label>Gain</label>
+  <input type="range" id="gain" min="0.2" max="5" step="0.05" value="1.5">
+  <div class="chk"><input type="checkbox" id="auto"> <span>Auto-VJ: alle</span>
+    <select id="autoEvery" style="width:auto"><option>8</option><option selected>16</option><option>32</option><option>64</option></select><span>Kicks</span></div>
+  <div class="chk"><input type="checkbox" id="smart" checked> <span>Smart: Drop → harte Szene, Break → ruhig</span></div>
+  <div class="row"><button id="shuffle">⟳ SHUFFLE (Space)</button><button id="dropBtn">DROP! (D)</button></div>
+  <div id="state" style="margin-top:8px;color:#ff4f8b">● warte auf Audio</div>
+  <div id="vdj" style="margin-top:4px;color:#6f6380">VirtualDJ: nicht verbunden</div>
+  <div class="meters">
+    <div class="meter"><span>BASS</span><i id="mB"></i></div>
+    <div class="meter"><span>MID</span><i id="mM"></i></div>
+    <div class="meter"><span>HIGH</span><i id="mH"></i></div>
+    <div class="meter"><span>KICK</span><i id="mK"></i></div>
+    <div class="meter"><span>NRG</span><i id="mE"></i></div>
+  </div>
+
+  <div class="row" style="margin-top:12px">
+    <button id="fsBtn">⛶ FULLSCREEN</button>
+    <button id="hideBtn">UI AUS</button>
+  </div>
+  <div class="row"><button id="lightsBtn">💡 LIGHTS ↗</button></div>
+  <div class="hint">F Fullscreen · H UI · Space Shuffle · D Drop · P Palette · B Hintergrund · A Auto-VJ · 1–9 Layer 1 · Doppelklick Fullscreen</div>
+</div>
+
+<script>
+// =====================================================================
+//  SHADERS
+// =====================================================================
+const PRELUDE = `#version 300 es
+precision highp float;
+uniform vec2 uRes;
+uniform float uTime, uBass, uMid, uHigh, uKick, uTravel;
+out vec4 outColor;
+float hash12(vec2 p){ vec3 p3=fract(vec3(p.xyx)*.1031); p3+=dot(p3,p3.yzx+33.33); return fract((p3.x+p3.y)*p3.z); }
+float noise(vec2 p){ vec2 i=floor(p), f=fract(p); vec2 u=f*f*(3.-2.*f);
+  return mix(mix(hash12(i),hash12(i+vec2(1,0)),u.x), mix(hash12(i+vec2(0,1)),hash12(i+vec2(1,1)),u.x), u.y); }
+float fbm(vec2 p){ float v=0., a=.5; mat2 m=mat2(1.6,1.2,-1.2,1.6); for(int i=0;i<4;i++){ v+=a*noise(p); p=m*p; a*=.5; } return v; }
+float bayer2(vec2 a){ a=floor(a); return fract(dot(a, vec2(.5, a.y*.75))); }
+float bayer4(vec2 a){ return bayer2(.5*a)*.25 + bayer2(a); }
+float luma(vec3 c){ return dot(c, vec3(.299,.587,.114)); }
+float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 pa=p-a, ba=b-a; float h=clamp(dot(pa,ba)/dot(ba,ba),0.,1.); return length(pa-ba*h); }
+`;
+
+const VS = `#version 300 es
+in vec2 p; void main(){ gl_Position = vec4(p,0.,1.); }`;
+
+// ---- Motion / tracking pass (low res): r = luminance, g = motion heat, b = presence vs background
+const MOTION_FS = PRELUDE + `
+uniform sampler2D uCam, uPrev, uBg;
+uniform float uHasCam, uHasBg, uCamAspect, uScreenAspect;
+float figure(vec2 p, vec2 c, float t, float s){
+  p -= c; p.x += sin(p.y*3.+t)*.04;
+  float head = length(p-vec2(sin(t*1.3)*.03,.3)) - .065;
+  float torso = sdSeg(p, vec2(0.,-.05), vec2(0.,.18)) - .085;
+  float legL = sdSeg(p, vec2(-.03,-.06), vec2(-.09+sin(t)*.04,-.45)) - .04;
+  float legR = sdSeg(p, vec2(.03,-.06), vec2(.09-sin(t)*.04,-.45)) - .04;
+  float a1 = sin(t*2.1+s)*1.1+.6, a2 = sin(t*1.7+s+1.)*1.1+.6;
+  vec2 sh = vec2(0.,.16);
+  float armL = sdSeg(p, sh-vec2(.06,0.), sh+vec2(-sin(a1),cos(a1))*.26) - .032;
+  float armR = sdSeg(p, sh+vec2(.06,0.), sh+vec2(sin(a2),cos(a2))*.26) - .032;
+  float d = min(min(min(head,torso),min(legL,legR)),min(armL,armR));
+  return smoothstep(.03,-.03,d);
+}
+void main(){
+  vec2 uv = gl_FragCoord.xy/uRes;
+  float lum;
+  if (uHasCam > .5) {
+    vec2 s = uScreenAspect > uCamAspect ? vec2(1., uCamAspect/uScreenAspect) : vec2(uScreenAspect/uCamAspect, 1.);
+    vec2 c = (uv-.5)*s+.5; c.x = 1.-c.x;
+    lum = luma(texture(uCam, c).rgb);
+  } else {
+    // no camera: three synthetic dancers so the cam styles still work
+    vec2 p = (uv-.5)*vec2(uScreenAspect,1.);
+    float t = uTime*1.4, b = uKick*.035;
+    float f = figure(p, vec2(-.6, b), t, 0.) + figure(p, vec2(0., -.02+b), t+2., 1.5) + figure(p, vec2(.6, b), t+4., 3.);
+    lum = clamp(f,0.,1.) * (.55 + .45*fbm(p*5.+uTime*.5));
+  }
+  vec4 prev = texture(uPrev, uv);
+  float heat = max(smoothstep(.03,.22,abs(lum-prev.r)), prev.g*.9);
+  float pres = uHasBg > .5 ? smoothstep(.06,.22,abs(lum - texture(uBg,uv).r)) : lum;
+  outColor = vec4(lum, heat, pres, 1.);
+}`;
+
+// ---- Layer pass: one source per draw, blended into the scene
+const LAYER_FS = PRELUDE + `
+uniform sampler2D uCam, uMotion;
+uniform float uHasCam, uHasBg, uCamAspect, uGrid, uOpacity, uThr;
+uniform int uStyle, uBlend;
+uniform vec3 uPal[5];
+uniform float uSpec[32];
+uniform float uRing[8];
+uniform highp sampler2DArray uDelay;
+uniform vec4 uWin[40];      // x, y, w, h  (uv, y from bottom)
+uniform vec4 uWinP[40];     // delay layer, alpha, content offset x/y
+uniform int uWinCount;
+uniform float uWinTint, uWinDark[40];
+float gCov = -1.;
+
+vec3 pal(float t){ t=clamp(t,0.,1.)*4.; float fi=min(floor(t),3.); int i=int(fi); return mix(uPal[i],uPal[i+1],t-fi); }
+vec2 camUV(vec2 uv){ float sa=uRes.x/uRes.y; vec2 s = sa>uCamAspect ? vec2(1.,uCamAspect/sa) : vec2(sa/uCamAspect,1.); vec2 c=(uv-.5)*s+.5; c.x=1.-c.x; return c; }
+vec3 cam(vec2 uv){ return uHasCam>.5 ? texture(uCam, camUV(uv)).rgb : vec3(texture(uMotion,uv).r); }
+vec2 gridDim(float cells){ return vec2(cells, max(1.,floor(cells*uRes.y/uRes.x+.5))); }
+vec2 cellOf(vec2 uv, float cells, out vec2 l, out vec2 id){ vec2 g=gridDim(cells); vec2 c=uv*g; id=floor(c); l=fract(c)-.5; return (id+.5)/g; }
+float circ(vec2 l, float r, float cells){ float e=cells/uRes.x*1.2; return smoothstep(r+e,r-e,length(l)); }
+float sqr(vec2 l, float r, float cells){ float e=cells/uRes.x*1.2; vec2 d=abs(l); return smoothstep(r+e,r-e,max(d.x,d.y)); }
+float body(vec4 m){ return mix(m.r, m.b, uHasBg); }
+vec2 P(){ return (gl_FragCoord.xy-.5*uRes)/uRes.y; }
+
+// ---------- camera styles ----------
+vec3 sThermal(vec2 uv){
+  vec2 l,id; vec2 cu=cellOf(uv,uGrid,l,id);
+  vec4 m=texture(uMotion,cu);
+  float v=body(m)*.9 + m.g*1.3;
+  v=smoothstep(uThr,1.,v*(1.+uKick*.25));
+  return pal(v)*circ(l,.2+.28*v,uGrid)*smoothstep(.02,.1,v);
+}
+vec3 sLed(vec2 uv){
+  float cells=uGrid*.8; vec2 l,id; vec2 cu=cellOf(uv,cells,l,id);
+  vec4 m=texture(uMotion,cu);
+  float v=smoothstep(uThr,1.,body(m)*.85+m.g);
+  float flick=.85+.15*sin(id.y*1.7+uTime*(4.+uHigh*30.));
+  return pal(.1+.9*v)*sqr(l,.36,cells)*(.12+.88*v)*flick;
+}
+vec3 sSparkle(vec2 uv){
+  float cells=uGrid*1.5; vec2 l,id; vec2 cu=cellOf(uv,cells,l,id);
+  vec4 m=texture(uMotion,cu);
+  float v=smoothstep(uThr,1.,body(m)+m.g*.8);
+  float h=hash12(id), h2=hash12(id+floor(uTime*3.+h*5.));
+  float on=step(1.-(.05+v*.75+uKick*.15), h2);
+  float tw=.55+.45*sin(uTime*(4.+h*10.)+h*40.);
+  vec3 haze=pal(.12+.2*v)*.5;
+  return haze + pal(.8+.2*h)*on*tw*circ(l,.24,cells)*1.4;
+}
+vec3 sGhost(vec2 uv){
+  vec2 q=uv; q.x+=sin(uv.y*50.+uTime*4.)*.003*(1.+uMid*6.);
+  float lum=smoothstep(.05,.95,luma(cam(q)));
+  vec2 p=P();
+  float w=abs(p.y+.1-.18*sin(p.x*5.+uTime*1.5)*(.4+uBass*1.2));
+  float line=smoothstep(.012,0.,w)+smoothstep(.06,0.,w)*.3;
+  float sl=.85+.15*sin(gl_FragCoord.y*1.5);
+  return pal(lum*.85)*sl + pal(1.)*line;
+}
+vec3 sMosh(vec2 uv){
+  vec2 bl=gridDim(uGrid*.25); vec2 b=floor(uv*bl);
+  float n=hash12(b+floor(uTime*8.));
+  vec2 off=vec2(0.);
+  if(n>.82-uKick*.3) off=(vec2(hash12(b+1.3),hash12(b+7.1))-.5)*vec2(.25,.06)*(.3+uKick);
+  vec2 pg=gridDim(uGrid*1.5); vec2 q=(floor((uv+off)*pg)+.5)/pg;
+  float s=.006+uKick*.02;
+  vec3 c=vec3(cam(q+vec2(s,0.)).r, cam(q).g, cam(q-vec2(s,0.)).b);
+  return mix(c, pal(luma(c)), .55)*1.1;
+}
+vec3 sChecker(vec2 uv){
+  vec2 p=P();
+  vec4 m=texture(uMotion,uv);
+  float bd=smoothstep(uThr,1.,body(m)+m.g);
+  p+=(vec2(noise(p*3.+uTime),noise(p*3.-uTime))-.5)*.25*(bd+uBass*.5);
+  float z=1./(abs(p.y)+.12+uKick*.05);
+  float ch=mod(floor(p.x*z*1.5)+floor(z*1.5+uTravel*6.),2.);
+  vec3 c=mix(pal(.45),pal(.7),ch)*smoothstep(0.,.25,abs(p.y)+.05);
+  vec2 id=floor(uv*gridDim(uGrid*1.5));
+  return mix(c, pal(1.), step(bayer4(id)+.03,bd)*.9);
+}
+
+vec3 winContent(vec2 su, float layer){
+  if(uHasCam>.5){
+    vec2 c=camUV(su); c.y=1.-c.y;                       // delay frames are stored unflipped
+    vec3 v=texture(uDelay, vec3(c, layer)).rgb;
+    return mix(v, pal(luma(v)), uWinTint);
+  }
+  float m=texture(uMotion,su).r;
+  return mix(vec3(.85,.82,.8)*m+vec3(.08), pal(m), max(uWinTint,.35));
+}
+vec3 sWindows(vec2 uv){
+  vec2 px=gl_FragCoord.xy;
+  float ui=uRes.y/900.;
+  vec3 col=vec3(0.); float cov=0.;
+  for(int i=0;i<40;i++){
+    if(i>=uWinCount) break;
+    vec4 r=uWin[i]*vec4(uRes,uRes);
+    vec4 q=uWinP[i];
+    // soft drop shadow
+    vec2 d=abs(px-(r.xy+r.zw*.5)-vec2(3.,-7.)*ui)-r.zw*.5;
+    float sd=length(max(d,0.))+min(max(d.x,d.y),0.);
+    float sh=(1.-smoothstep(0.,22.*ui,sd))*.5*q.y;
+    col*=1.-sh; cov=max(cov,sh);
+    vec2 lp=px-r.xy;
+    if(lp.x<0.||lp.y<0.||lp.x>r.z||lp.y>r.w) continue;
+    // rounded corners
+    vec2 cd=min(lp, r.zw-lp); float rad=7.*ui;
+    if(cd.x<rad&&cd.y<rad&&length(vec2(rad)-cd)>rad) continue;
+    float tb=max(10.,20.*ui);
+    vec3 wc;
+    bool dark=uWinDark[i]>.5;
+    if(lp.y>r.w-tb){
+      wc = dark ? vec3(.17,.16,.19) : vec3(.92,.91,.93);
+      vec2 tl=vec2(11.*ui+4., r.w-tb*.5);
+      for(int k=0;k<3;k++){
+        float dd=length(lp-tl-vec2(float(k)*13.*ui,0.));
+        vec3 lc = k==0 ? vec3(1.,.37,.34) : (k==1 ? vec3(1.,.74,.18) : vec3(.16,.8,.25));
+        wc=mix(wc,lc,smoothstep(4.6*ui+.5,4.6*ui-.5,dd));
+      }
+      float tx=step(abs(lp.y-(r.w-tb*.5)),1.6*ui)*step(r.z*.38,lp.x)*step(lp.x,r.z*.62);
+      wc=mix(wc, dark ? vec3(.6) : vec3(.35), tx*.6);
+    } else {
+      wc=winContent(gl_FragCoord.xy/uRes+q.zw, q.x);
+    }
+    float edge=min(cd.x,cd.y);
+    wc=mix(dark ? vec3(.35) : vec3(.6), wc, smoothstep(0.,1.2,edge));
+    col=mix(col,wc,q.y); cov=max(cov,q.y);
+  }
+  gCov=cov;
+  return col;
+}
+
+// ---------- generative ----------
+vec3 gStars(vec2 uv){
+  vec2 p=P(); vec3 c=vec3(0.);
+  for(int i=0;i<5;i++){
+    float depth=fract(float(i)/5.+uTravel*.5);
+    float sc=mix(30.,1.5,depth);
+    float fade=smoothstep(0.,.3,depth)*smoothstep(1.,.85,depth);
+    vec2 q=p*sc+float(i)*31.7;
+    vec2 id=floor(q), f=fract(q)-.5;
+    float h=hash12(id);
+    vec2 o=vec2(hash12(id+3.1),hash12(id+9.7))-.5;
+    vec2 d=abs(f-o*.6);
+    float s=step(max(d.x,d.y*2.5),.05+.05*uKick)*step(.55,h);
+    c+=pal(.55+.45*h)*s*fade*1.3;
+  }
+  return c;
+}
+vec3 gSphere(vec2 uv){
+  vec2 p=P();
+  vec3 ro=vec3(0.,0.,-4.3), rd=normalize(vec3(p,1.7));
+  float R=1.+uKick*.18+uBass*.08;
+  float b=dot(ro,rd), h=b*b-(dot(ro,ro)-R*R);
+  vec3 col=vec3(0.);
+  if(h>0.){
+    h=sqrt(h);
+    for(int k=0;k<2;k++){
+      float t = k==0 ? -b+h : -b-h;      // back side first, then front
+      vec3 pos=ro+rd*t;
+      float a1=uTime*.3, a2=.35+sin(uTime*.2)*.2;
+      pos.xz=mat2(cos(a1),-sin(a1),sin(a1),cos(a1))*pos.xz;
+      pos.yz=mat2(cos(a2),-sin(a2),sin(a2),cos(a2))*pos.yz;
+      float lon=atan(pos.z,pos.x)/6.28318+.5;
+      float lat=acos(clamp(pos.y/R,-1.,1.))/3.14159;
+      vec2 g=vec2(lon*36.,lat*18.); vec2 id=floor(g), l=fract(g)-.5;
+      float dm=smoothstep(.22,.1,length(l));
+      float line=smoothstep(.06,0.,min(abs(l.x),abs(l.y)))*.35;
+      float hot=step(.985-uKick*.06, hash12(id+floor(uTime*4.)));
+      float w = k==0 ? .3 : 1.;
+      col+=(pal(.55)*(dm*.8+line) + pal(1.)*hot*dm*2.)*w;
+    }
+  }
+  col+=pal(.45)*.18*exp(-abs(length(p)-.4*R)*12.);
+  return col;
+}
+vec3 gTunnel(vec2 uv){
+  vec2 p=P(); float r=length(p), a=atan(p.y,p.x)/6.28318;
+  float z=.3/max(r,.001)+uTravel*3.;
+  a+=.08*sin(z*.7+uTime)*(.5+uBass);
+  float ch=mod(floor(a*20.)+floor(z*2.),2.);
+  vec3 c=mix(pal(.25),pal(.7),ch)+pal(1.)*uKick*.35*ch;
+  return c*smoothstep(.02,.35,r);
+}
+vec3 gBlobs(vec2 uv){
+  vec2 g=gridDim(uGrid*1.2); vec2 id=floor(uv*g);
+  vec2 pc=((id+.5)/g-.5)*vec2(uRes.x/uRes.y,1.);
+  float f=0.;
+  for(int i=0;i<7;i++){
+    float fi=float(i);
+    vec2 c=vec2(sin(uTime*(.3+fi*.07)+fi*2.1)*.7, cos(uTime*(.25+fi*.05)+fi*1.3)*.38);
+    float rr=.11+.05*sin(fi+uTime)+uBass*.05+uKick*.04;
+    vec2 d=pc-c; f+=rr*rr/max(dot(d,d),1e-4);
+  }
+  float v=smoothstep(.3,3.5,f);
+  return pal(.3+.65*v)*step(bayer4(id)+.03,v);
+}
+vec3 gSpectrum(vec2 uv){
+  float rows=max(8.,floor(16.*uRes.y/uRes.x)*2.);
+  vec2 g=vec2(32.,rows); vec2 c=uv*g; vec2 id=floor(c), l=fract(c)-.5;
+  float s=uSpec[int(clamp(id.x,0.,31.))];
+  float y=abs((id.y+.5)/g.y-.5)*2.;
+  return pal(.25+.75*y)*step(y,s)*step(max(abs(l.x),abs(l.y)),.38) + pal(.1)*.12;
+}
+vec3 gRings(vec2 uv){
+  vec2 p=P(); float r=length(p), a=atan(p.y,p.x);
+  vec3 c=vec3(0.);
+  for(int i=0;i<8;i++){
+    float age=uRing[i]; if(age>2.5) continue;
+    float k=1.-age/2.5;
+    float ring=smoothstep(.02,0.,abs(r-(age*.7+.03)));
+    float dots=step(.5,fract(a*(40.+float(i)*4.)/6.28318+age));
+    c+=pal(.4+.6*k)*ring*mix(1.,dots,.6)*k*1.5;
+  }
+  return c;
+}
+vec3 gFlow(vec2 uv){
+  vec2 l,id; vec2 cu=cellOf(uv,uGrid,l,id);
+  vec2 p=(cu-.5)*vec2(uRes.x/uRes.y,1.);
+  float v=fbm(p*2.2+vec2(uTime*.15,-uTravel))*1.2;
+  v=fbm(p*2.+v*1.5+uTime*.1);
+  v=smoothstep(.35,.85,v+uBass*.15+uKick*.1);
+  return pal(v)*circ(l,.2+.28*v,uGrid);
+}
+
+void main(){
+  vec2 uv=gl_FragCoord.xy/uRes;
+  vec3 c=vec3(0.);
+  if(uStyle==0) c=sThermal(uv);
+  else if(uStyle==1) c=sLed(uv);
+  else if(uStyle==2) c=sSparkle(uv);
+  else if(uStyle==3) c=sGhost(uv);
+  else if(uStyle==4) c=sMosh(uv);
+  else if(uStyle==5) c=sChecker(uv);
+  else if(uStyle==6) c=sWindows(uv);
+  else if(uStyle==10) c=gStars(uv);
+  else if(uStyle==11) c=gSphere(uv);
+  else if(uStyle==12) c=gTunnel(uv);
+  else if(uStyle==13) c=gBlobs(uv);
+  else if(uStyle==14) c=gSpectrum(uv);
+  else if(uStyle==15) c=gRings(uv);
+  else if(uStyle==16) c=gFlow(uv);
+  c=max(c,0.);
+  if(uBlend==3) outColor=vec4(mix(vec3(1.),c,uOpacity),1.);                 // multiply
+  else if(uBlend==2){ float a=uOpacity*(gCov>=0. ? gCov : clamp(max(c.r,max(c.g,c.b))*2.,0.,1.)); outColor=vec4(c*uOpacity,a); } // over (black = transparent)
+  else outColor=vec4(c*uOpacity,1.);                                          // add / screen
+}`;
+
+// ---- Post: RGB split, global pixelation, feedback trails with kick zoom
+const POST_FS = PRELUDE + `
+uniform sampler2D uScene, uPrev;
+uniform float uTrail, uPixel, uGlitch, uZoom, uFlash;
+void main(){
+  vec2 uv=gl_FragCoord.xy/uRes, su=uv;
+  if(uPixel>1.5){ vec2 px=uPixel/uRes; su=(floor(uv/px)+.5)*px; }
+  float s=uGlitch*(.0015+uKick*.012)*(1.+uFlash*4.);
+  vec3 sc=vec3(texture(uScene,su+vec2(s,0.)).r, texture(uScene,su).g, texture(uScene,su-vec2(s,0.)).b);
+  vec3 pr=texture(uPrev,(uv-.5)*(1.-uZoom)+.5).rgb*uTrail;
+  outColor=vec4(max(sc,pr)+uFlash*uFlash*.45,1.);
+}`;
+
+const PRESENT_FS = PRELUDE + `
+uniform sampler2D uTex; uniform float uScan;
+void main(){
+  vec2 uv=gl_FragCoord.xy/uRes;
+  vec3 c=texture(uTex,uv).rgb;
+  c*=1.-uScan*.35*(.5+.5*sin(gl_FragCoord.y*2.));
+  c+=(hash12(gl_FragCoord.xy+fract(uTime)*500.)-.5)*.05*uScan;
+  vec2 p=uv-.5; c*=1.-.5*dot(p,p);
+  outColor=vec4(c,1.);
+}`;
+
+// =====================================================================
+//  WEBGL
+// =====================================================================
+const canvas = document.getElementById('c');
+const gl = canvas.getContext('webgl2', { antialias: false });
+const statusEl = document.getElementById('status');
+if (!gl) statusEl.textContent = 'WebGL2 wird nicht unterstützt.';
+
+function program(fs) {
+  const mk = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
+  const p = gl.createProgram();
+  gl.attachShader(p, mk(gl.VERTEX_SHADER, VS)); gl.attachShader(p, mk(gl.FRAGMENT_SHADER, fs));
+  gl.bindAttribLocation(p, 0, 'p'); gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+  const locs = {};
+  return { p, u: n => (n in locs ? locs[n] : (locs[n] = gl.getUniformLocation(p, n))) };
+}
+const P_MOTION = program(MOTION_FS), P_LAYER = program(LAYER_FS), P_POST = program(POST_FS), P_PRESENT = program(PRESENT_FS);
+
+const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
+gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 3,-1, -1,3]), gl.STATIC_DRAW);
+gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+
+function makeTex(w, h) {
+  const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  return t;
+}
+function makeFBO(w, h) {
+  const tex = makeTex(w, h), fb = gl.createFramebuffer();
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+  gl.clearColor(0,0,0,1); gl.clear(gl.COLOR_BUFFER_BIT);
+  return { fb, tex, w, h };
+}
+const camTex = makeTex(1, 1);
+// ring buffer of past camera frames (for the delayed "window" slices)
+const DELAY_N = 8;
+let delayTex = null, delayW = 0, delayH = 0, delayHead = 0, delayTick = 0;
+function allocDelay(w, h) {
+  if (delayTex) gl.deleteTexture(delayTex);
+  delayTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D_ARRAY, delayTex);
+  gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA8, w, h, DELAY_N);
+  gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  delayW = w; delayH = h;
+}
+allocDelay(1, 1);
+
+const RENDER_SCALE = 0.75;
+let W, H, scene, post = [], pi = 0, motion = [], mi = 0, bg, hasBg = false;
+function resize() {
+  const dpr = Math.min(devicePixelRatio || 1, 2) * RENDER_SCALE;
+  W = canvas.width = Math.floor(innerWidth * dpr);
+  H = canvas.height = Math.floor(innerHeight * dpr);
+  scene = makeFBO(W, H); post = [makeFBO(W, H), makeFBO(W, H)];
+  const mw = 160, mh = Math.max(16, Math.round(160 * H / W));
+  motion = [makeFBO(mw, mh), makeFBO(mw, mh)]; bg = makeFBO(mw, mh); hasBg = false; updateBgBtn();
+}
+
+// =====================================================================
+//  DATA: sources & palettes
+// =====================================================================
+const CAM_STYLES = [
+  { id: 0, name: 'Thermal Dots' }, { id: 1, name: 'LED Matrix' }, { id: 2, name: 'Gold Sparkle' },
+  { id: 3, name: 'Blue Ghost' }, { id: 4, name: 'RGB Datamosh' }, { id: 5, name: 'Checker Warp' },
+  { id: 6, name: 'Motion Windows' },
+];
+// mood pools for Smart / Auto-VJ
+const POOL = {
+  calm: { cam: [2, 3, 0], gen: [10, 11, 16], pal: [2, 3, 5, 6] },
+  hard: { cam: [4, 5, 1, 0], gen: [12, 13, 15, 14], pal: [0, 4, 1, 5] },
+};
+const GEN_STYLES = [
+  { id: 10, name: 'Starfield' }, { id: 11, name: 'Dot Sphere' }, { id: 12, name: 'Checker Tunnel' },
+  { id: 13, name: 'Pixel Blobs' }, { id: 14, name: 'LED Spectrum' }, { id: 15, name: 'Kick Rings' },
+  { id: 16, name: 'Thermal Flow' },
+];
+const hex = h => [1,3,5].map(i => parseInt(h.slice(i, i+2), 16) / 255);
+const PALETTES = [
+  { name: 'Inferno',       c: ['#05010f','#4b0c6b','#c0285a','#f8761c','#fdf3a0'] },
+  { name: 'Magenta LED',   c: ['#06020a','#3a0a3f','#a1137a','#ff3fb4','#ffd6f2'] },
+  { name: 'Gold Night',    c: ['#140a2a','#3b2a7a','#8a5bb8','#f2a93b','#fff1c2'] },
+  { name: 'Electric Blue', c: ['#00010a','#021a6b','#0a3cff','#3ec5ff','#e6fbff'] },
+  { name: 'Red / Cyan',    c: ['#120004','#6a0010','#ff1f3d','#ff8fb0','#6ff3ff'] },
+  { name: 'Basement',      c: ['#0a0012','#3a0a6a','#7a3cff','#ff3a6a','#ffd0a0'] },
+  { name: 'Mono',          c: ['#000000','#2a2a2a','#7a7a7a','#cfcfcf','#ffffff'] },
+].map(p => ({ name: p.name, f: new Float32Array(p.c.flatMap(hex)), c: p.c }));
+const lightBus = new BroadcastChannel('pixelvj');   // → lights.html
+
+const BLENDS = ['Add', 'Screen', 'Über', 'Multiply'];
+let mode = 'cam';
+const slots = [
+  { src: 0,  blend: 0, pal: -1, op: 1 },
+  { src: 10, blend: 0, pal: -1, op: .5 },
+  { src: -1, blend: 1, pal: -1, op: .6 },
+];
+const PRESETS = {
+  cam: [{ src: 0, blend: 0, pal: -1, op: 1 }, { src: 10, blend: 0, pal: -1, op: .5 }, { src: -1, blend: 1, pal: -1, op: .6 }],
+  gen: [{ src: 11, blend: 0, pal: -1, op: 1 }, { src: 10, blend: 0, pal: -1, op: .7 }, { src: 13, blend: 1, pal: 0, op: .45 }],
+  win: [{ src: 16, blend: 0, pal: -1, op: .35 }, { src: 6, blend: 2, pal: -1, op: 1 }, { src: -1, blend: 1, pal: -1, op: .5 }],
+};
+
+// =====================================================================
+//  UI
+// =====================================================================
+const $ = id => document.getElementById(id);
+const paletteSel = $('palette');
+PALETTES.forEach((p, i) => paletteSel.add(new Option(p.name, i)));
+
+function sourceOptions(sel) {
+  sel.innerHTML = '';
+  sel.add(new Option('– aus –', -1));
+  const g1 = document.createElement('optgroup'); g1.label = 'Kamera';
+  CAM_STYLES.forEach(s => g1.appendChild(new Option(s.name, s.id)));
+  const g2 = document.createElement('optgroup'); g2.label = 'Generativ';
+  GEN_STYLES.forEach(s => g2.appendChild(new Option(s.name, s.id)));
+  sel.append(g1, g2);
+}
+const slotEls = slots.map((s, i) => {
+  const box = document.createElement('div'); box.className = 'slot';
+  box.innerHTML = `<label><span class="n">LAYER ${i+1}</span><span class="opv"></span></label>
+    <select class="src"></select>
+    <div class="row"><select class="blend"></select><select class="pal"></select></div>
+    <div class="row"><input type="range" class="op" min="0" max="1" step="0.01"></div>`;
+  $('slots').appendChild(box);
+  const src = box.querySelector('.src'), blend = box.querySelector('.blend'), pal = box.querySelector('.pal'), op = box.querySelector('.op');
+  sourceOptions(src);
+  BLENDS.forEach((b, j) => blend.add(new Option(b, j)));
+  pal.add(new Option('Palette: global', -1));
+  PALETTES.forEach((p, j) => pal.add(new Option(p.name, j)));
+  src.onchange = () => s.src = +src.value;
+  blend.onchange = () => s.blend = +blend.value;
+  pal.onchange = () => s.pal = +pal.value;
+  op.oninput = () => { s.op = +op.value; box.querySelector('.opv').textContent = Math.round(s.op * 100) + '%'; };
+  return { src, blend, pal, op, box };
+});
+function syncSlots() {
+  slots.forEach((s, i) => {
+    const e = slotEls[i];
+    e.src.value = s.src; e.blend.value = s.blend; e.pal.value = s.pal; e.op.value = s.op;
+    e.box.querySelector('.opv').textContent = Math.round(s.op * 100) + '%';
+  });
+}
+syncSlots();
+
+const ctl = id => $(id);
+$('grid').oninput = () => $('gridV').textContent = $('grid').value;
+$('winMax').oninput = () => $('winMaxV').textContent = $('winMax').value;
+$('winMaxV').textContent = $('winMax').value;
+$('gridV').textContent = $('grid').value;
+
+function setMode(m) {
+  mode = m;
+  $('modeCam').classList.toggle('on', m === 'cam');
+  $('modeGen').classList.toggle('on', m === 'gen');
+  $('modeWin').classList.toggle('on', m === 'win');
+  $('camBox').style.display = m === 'gen' ? 'none' : '';
+  PRESETS[m].forEach((p, i) => Object.assign(slots[i], p));
+  $('trail').value = m === 'win' ? .15 : .6;
+  syncSlots();
+  if (m !== 'gen') { if (started && !hasCam) startCam($('camDev').value); }
+  else stopCam();
+}
+$('modeWin').onclick = () => setMode('win');
+$('modeCam').onclick = () => setMode('cam');
+$('modeGen').onclick = () => setMode('gen');
+
+const rnd = a => a[Math.floor(Math.random() * a.length)];
+function shuffle(mood) {
+  if (!mood) mood = intensity < .4 ? 'calm' : intensity > .7 ? 'hard' : (Math.random() < .5 ? 'calm' : 'hard');
+  const P = POOL[mood];
+  const gens = P.gen, cams = P.cam, allGens = GEN_STYLES.map(s => s.id);
+  if (mode === 'cam') {
+    Object.assign(slots[0], { src: rnd(cams), blend: 0, pal: -1, op: 1 });
+    Object.assign(slots[1], { src: Math.random() < .75 ? rnd(allGens) : -1, blend: rnd([0, 1]), pal: Math.random() < .3 ? rnd(P.pal) : -1, op: .3 + Math.random() * .4 });
+    slots[2].src = -1;
+  } else if (mode === 'win') {
+    Object.assign(slots[0], { src: rnd(gens), blend: 0, pal: -1, op: mood === 'hard' ? .55 : .3 });
+    Object.assign(slots[1], { src: 6, blend: 2, op: 1 });
+    Object.assign(slots[2], { src: mood === 'hard' && Math.random() < .5 ? rnd([15, 10]) : -1, blend: 0, pal: -1, op: .5 });
+  } else {
+    const pick = [...gens].sort(() => Math.random() - .5);
+    const rest = allGens.filter(g => !pick.includes(g));
+    Object.assign(slots[0], { src: pick[0], blend: 0, pal: -1, op: 1 });
+    Object.assign(slots[1], { src: pick[1] ?? rnd(rest), blend: rnd([0, 1]), pal: Math.random() < .35 ? rnd(P.pal) : -1, op: .4 + Math.random() * .4 });
+    Object.assign(slots[2], { src: Math.random() < .5 ? rnd(rest) : -1, blend: rnd([0, 1, 2]), pal: -1, op: .25 + Math.random() * .35 });
+  }
+  paletteSel.value = rnd(P.pal);
+  syncSlots();
+}
+let flash = 0, stateText = '', stateUntil = 0;
+function triggerDrop() {
+  flash = 1; kickTarget = 1;
+  lightBus.postMessage({ t: 'drop' });
+  shuffle('hard');
+  for (let i = 0; i < 6; i++) spawnHot(i === 0);
+  showState('DROP!', 2.5);
+}
+function showState(t, secs) { stateText = t; stateUntil = performance.now() / 1000 + secs; }
+$('dropBtn').onclick = triggerDrop;
+$('shuffle').onclick = () => shuffle();
+
+function toggleFS() { if (!document.fullscreenElement) document.documentElement.requestFullscreen?.(); else document.exitFullscreen?.(); }
+function toggleUI() { document.body.classList.toggle('ui-hidden'); }
+$('fsBtn').onclick = toggleFS;
+$('lightsBtn').onclick = () => window.open('lights.html', 'pixelvj-lights'); $('hideBtn').onclick = toggleUI;
+canvas.addEventListener('dblclick', toggleFS);
+
+function updateBgBtn() { const b = $('bgBtn'); if (b) { b.classList.toggle('on', hasBg); b.textContent = hasBg ? 'Hintergrund löschen (B)' : 'Hintergrund merken (B)'; } }
+function toggleBg() {
+  if (hasBg) { hasBg = false; updateBgBtn(); return; }
+  const src = motion[mi];
+  gl.bindFramebuffer(gl.READ_FRAMEBUFFER, src.fb); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, bg.fb);
+  gl.blitFramebuffer(0, 0, src.w, src.h, 0, 0, bg.w, bg.h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  hasBg = true; updateBgBtn();
+}
+$('bgBtn').onclick = toggleBg;
+
+addEventListener('keydown', e => {
+  if (e.target.tagName === 'SELECT' || e.metaKey || e.ctrlKey) return;
+  const k = e.key.toLowerCase();
+  if (k === 'f') toggleFS();
+  else if (k === 'h') toggleUI();
+  else if (k === ' ') { e.preventDefault(); shuffle(); }
+  else if (k === 'd') triggerDrop();
+  else if (k === 'p') paletteSel.value = (+paletteSel.value + 1) % PALETTES.length;
+  else if (k === 'b') toggleBg();
+  else if (k === 'a') $('auto').checked = !$('auto').checked;
+  else if (/^[1-9]$/.test(k)) {
+    const list = mode === 'cam' ? CAM_STYLES : GEN_STYLES;
+    const s = list[+k - 1]; if (s) { slots[0].src = s.id; syncSlots(); }
+  }
+});
+
+// =====================================================================
+//  INPUTS: audio + camera
+// =====================================================================
+let audioCtx, analyser, freq, audioSrc, audioStream, started = false;
+let camStream, hasCam = false, camAspect = 16 / 9, lastVideoTime = -1;
+const video = document.createElement('video'); video.muted = true; video.playsInline = true;
+
+async function listDevices() {
+  const devs = await navigator.mediaDevices.enumerateDevices();
+  const fill = (sel, kind, activeId) => {
+    const cur = activeId || sel.value; sel.innerHTML = '';
+    devs.filter(d => d.kind === kind).forEach((d, i) => sel.add(new Option(d.label || `${kind} ${i+1}`, d.deviceId)));
+    if (cur) sel.value = cur;
+  };
+  fill($('audioDev'), 'audioinput', audioStream?.getAudioTracks()[0]?.getSettings().deviceId);
+  fill($('camDev'), 'videoinput', camStream?.getVideoTracks()[0]?.getSettings().deviceId);
+}
+
+async function startAudio(id) {
+  try {
+    audioStream?.getTracks().forEach(t => t.stop()); audioSrc?.disconnect();
+    audioStream = await navigator.mediaDevices.getUserMedia({ audio: {
+      deviceId: id ? { exact: id } : undefined, echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    if (!audioCtx) {
+      audioCtx = new AudioContext();
+      analyser = audioCtx.createAnalyser();
+      analyser.fftSize = 2048; analyser.smoothingTimeConstant = .15;
+      analyser.minDecibels = -90; analyser.maxDecibels = -5;
+      freq = new Uint8Array(analyser.frequencyBinCount);
+    }
+    await audioCtx.resume();
+    audioSrc = audioCtx.createMediaStreamSource(audioStream); audioSrc.connect(analyser);
+  } catch (e) { statusEl.textContent = 'Audio: ' + e.message; }
+}
+async function startCam(id) {
+  try {
+    stopCam();
+    camStream = await navigator.mediaDevices.getUserMedia({ video: {
+      deviceId: id ? { exact: id } : undefined, width: { ideal: 1280 }, height: { ideal: 720 } } });
+    video.srcObject = camStream; await video.play();
+    camAspect = (video.videoWidth || 16) / (video.videoHeight || 9);
+    hasCam = true; await listDevices();
+  } catch (e) { statusEl.textContent = 'Kamera: ' + e.message + ' – läuft mit virtuellen Tänzern weiter.'; hasCam = false; }
+}
+function stopCam() { camStream?.getTracks().forEach(t => t.stop()); camStream = null; hasCam = false; hasBg = false; updateBgBtn(); }
+
+$('start').onclick = async () => {
+  statusEl.textContent = '';
+  await startAudio($('audioDev').value || undefined);
+  if (mode === 'cam') await startCam($('camDev').value || undefined);
+  await listDevices();
+  started = true; $('start').textContent = '● LIVE'; $('start').classList.add('on');
+};
+$('audioDev').onchange = () => startAudio($('audioDev').value);
+$('camDev').onchange = () => startCam($('camDev').value);
+navigator.mediaDevices?.addEventListener?.('devicechange', listDevices);
+
+// ---- audio analysis (onset detection: spectral flux in bass band + adaptive threshold)
+function binRange(lo, hi) {
+  const nyq = audioCtx.sampleRate / 2, n = freq.length;
+  return [Math.max(1, Math.floor(lo / nyq * n)), Math.min(n - 1, Math.ceil(hi / nyq * n))];
+}
+function bandEnergy(lo, hi) { const [a, b] = binRange(lo, hi); let s = 0; for (let i = a; i <= b; i++) s += freq[i]; return s / ((b - a + 1) * 255); }
+let prevBins = null;
+function bassFlux() {
+  const [a, b] = binRange(30, 160); if (!prevBins) prevBins = new Float32Array(freq.length);
+  let f = 0; for (let i = a; i <= b; i++) { const d = freq[i] - prevBins[i]; if (d > 0) f += d; prevBins[i] = freq[i]; }
+  return f / ((b - a + 1) * 255);
+}
+const SPEC_EDGES = Array.from({ length: 33 }, (_, i) => 30 * Math.pow(14000 / 30, i / 32));
+const spec = new Float32Array(32);
+const rings = new Float32Array(8).fill(99);
+
+let bass = 0, mid = 0, high = 0, kick = 0, kickTarget = 0;
+let fluxMean = 0, fluxVar = 0, lastKickTime = -1, armed = true, holdThr = 0, bPeak = .01, bFloor = 0, kicks = 0;
+// mood / drop tracking
+let eShort = 0, eLong = 0, bShort = 0, bLong = 0, intensity = .5, breakTime = 0, inBreak = false, lastDrop = -99;
+// VirtualDJ (OS2L via local bridge)
+let vdjLastBeat = -99, vdjBpm = 0;
+const vdjActive = () => performance.now() / 1000 - vdjLastBeat < 2;
+
+function analyse(dt, sec) {
+  if (!analyser) { kickTarget *= Math.exp(-dt / .13); kick += (kickTarget - kick) * Math.min(1, dt * 40); return; }
+  const gain = +ctl('gain').value;
+  analyser.getByteFrequencyData(freq);
+  const rb = bandEnergy(30, 130) * gain;
+  const rm = Math.min(1, bandEnergy(140, 2000) * gain);
+  const rh = Math.min(1, bandEnergy(2000, 10000) * gain * 1.6);
+  const flux = bassFlux() * gain;
+
+  bPeak = Math.max(rb, bPeak - (bPeak - bFloor) * dt * .5);
+  bFloor = Math.min(rb, bFloor + (bPeak - bFloor) * dt * 3);
+  const bassN = Math.max(0, Math.min(1, (rb - bFloor) / Math.max(.05, bPeak - bFloor)));
+
+  const a = 1 - Math.exp(-dt / .6);
+  const thr = fluxMean + (+ctl('kickThr').value) * Math.sqrt(fluxVar) + .004;
+  holdThr *= Math.exp(-dt / .2);
+  if (flux < fluxMean) armed = true;
+  if (!vdjActive() && armed && flux > thr && flux > holdThr && bassN > .5 && sec - lastKickTime > .2) {
+    lastKickTime = sec; armed = false; holdThr = flux * .75;
+    kickTarget = Math.max(kickTarget, Math.min(1, .65 + (flux - thr) / Math.max(thr, .01) * .5));
+    onKick();
+  }
+  fluxMean += (flux - fluxMean) * a;
+  fluxVar += ((flux - fluxMean) ** 2 - fluxVar) * a;
+  kickTarget *= Math.exp(-dt / +ctl('pumpLen').value);
+  kick += (kickTarget - kick) * Math.min(1, dt * 40);
+
+  const env = (c, t, at, rl) => c + (t - c) * (t > c ? at : rl);
+  bass = env(bass, bassN, .6, .25); mid = env(mid, rm, .3, .06); high = env(high, rh, .5, .1);
+
+  // --- mood: short vs long-term energy, bass presence → BREAK / DROP
+  const ex = t => 1 - Math.exp(-dt / t);
+  const loud = (rb * .5 + rm + rh * .5) / 2;
+  eShort += (loud - eShort) * ex(1.2);
+  eLong += (loud - eLong) * ex(loud > eLong ? 8 : 30);
+  bShort += (rb - bShort) * ex(.6);
+  bLong += (rb - bLong) * ex(rb > bLong ? 4 : 60);
+  const silent = eLong < .02 || eShort < .01;
+  const bassRel = bLong > .01 ? bShort / bLong : 0;
+  const iNow = silent ? 0 : Math.min(1, .5 * Math.min(1.2, eShort / Math.max(eLong, .01)) / 1.2 + .5 * Math.min(1, bassRel));
+  intensity += (iNow - intensity) * ex(2);
+  if (!silent && bassRel < .45) {
+    breakTime += dt;
+    if (!inBreak && breakTime > 3.5) {
+      inBreak = true; showState('BREAK', 9999);
+      if ($('smart').checked) shuffle('calm');
+    }
+  } else breakTime = 0;
+  if (inBreak && rb > .8 * bLong && sec - lastKickTime < .05) {   // first real kick after the break
+    inBreak = false; breakTime = -6; showState('', 0);   // cooldown: no new break right after a drop
+    if ($('smart').checked && sec - lastDrop > 8) { lastDrop = sec; triggerDrop(); }
+  }
+
+  for (let i = 0; i < 32; i++) {
+    const v = Math.min(1, bandEnergy(SPEC_EDGES[i], SPEC_EDGES[i + 1]) * gain * (0.8 + i / 40));
+    spec[i] = env(spec[i], v, .6, .12);
+  }
+}
+function onKick(beatPos) {
+  rings.copyWithin(1, 0); rings[0] = 0;
+  kicks = beatPos ?? kicks + 1;
+  lightBus.postMessage({ t: 'kick', pos: beatPos ?? null });
+  if (usesWindows()) { const n = 1 + Math.floor(Math.random() * 3); for (let i = 0; i < n; i++) spawnHot(i === 0 && Math.random() < .4); }
+  if ($('auto').checked && kicks % +$('autoEvery').value === 0) shuffle();
+}
+
+// =====================================================================
+//  MOTION WINDOWS: spawn macOS-style windows where people move
+// =====================================================================
+const MAXW = 40;
+const wins = [];
+const winRect = new Float32Array(MAXW * 4), winP = new Float32Array(MAXW * 4), winDark = new Float32Array(MAXW);
+let motionPix = null, readTick = 0, hot = [];
+const usesWindows = () => slots.some(s => s.src === 6 && s.op > 0);
+
+function spawnWin(cx, cy, heat, big) {
+  const sec = performance.now() / 1000;
+  const hh = +ctl('winSize').value * (.45 + Math.random() * .9) * (big ? 2 : 1) * (.7 + heat * .6);
+  const w = Math.min(.9, hh * (.7 + Math.random() * 1.1) * H / W), h = Math.min(.9, hh);
+  const x = Math.min(1 - w, Math.max(0, cx - w / 2 + (Math.random() - .5) * w * .5));
+  const y = Math.min(1 - h, Math.max(0, cy - h / 2 + (Math.random() - .5) * h * .5));
+  const shifted = Math.random() < .3;
+  wins.push({ x, y, w, h, born: sec, life: +ctl('winLife').value * (.5 + Math.random()),
+    delay: Math.floor(Math.random() ** 2 * DELAY_N), dark: Math.random() < .3 ? 1 : 0,
+    ox: shifted ? (Math.random() - .5) * .08 : 0, oy: shifted ? (Math.random() - .5) * .08 : 0 });
+  while (wins.length > +ctl('winMax').value) wins.shift();
+}
+function spawnHot(big) {
+  if (!hot.length) { spawnWin(.2 + Math.random() * .6, .2 + Math.random() * .6, .5, big); return; }
+  const h = hot[Math.floor(Math.random() * Math.min(hot.length, 5))];
+  spawnWin(h.x, h.y, h.v, big);
+}
+function updateWindows(dt) {
+  if (!usesWindows()) { wins.length = 0; return; }
+  const sec = performance.now() / 1000;
+  if ((readTick++ & 1) === 0) {
+    const m = motion[mi];
+    if (!motionPix || motionPix.length !== m.w * m.h * 4) motionPix = new Uint8Array(m.w * m.h * 4);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, m.fb);
+    gl.readPixels(0, 0, m.w, m.h, gl.RGBA, gl.UNSIGNED_BYTE, motionPix);
+    const bx = 16, by = Math.max(4, Math.round(16 * H / W));
+    const sum = new Float32Array(bx * by), cnt = new Float32Array(bx * by);
+    for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) {
+      const b = Math.floor(y / m.h * by) * bx + Math.floor(x / m.w * bx);
+      sum[b] += motionPix[(y * m.w + x) * 4 + 1] / 255; cnt[b]++;
+    }
+    hot = [];
+    for (let i = 0; i < bx * by; i++) {
+      const v = sum[i] / Math.max(1, cnt[i]);
+      if (v > .06) hot.push({ x: (i % bx + .5) / bx, y: (Math.floor(i / bx) + .5) / by, v: Math.min(1, v * 2) });
+    }
+    hot.sort((a, b) => b.v - a.v);
+    const rate = +ctl('winRate').value;
+    for (const h of hot.slice(0, 6)) if (Math.random() < rate * dt * 2 * 4 * h.v) spawnWin(h.x, h.y, h.v, false);
+  }
+  for (let i = wins.length - 1; i >= 0; i--) if (sec - wins[i].born > wins[i].life) wins.splice(i, 1);
+  wins.forEach((w, i) => {
+    const age = sec - w.born;
+    const a = Math.min(1, age / .06) * Math.min(1, (w.life - age) / .25);
+    winRect.set([w.x, w.y, w.w, w.h], i * 4);
+    winP.set([(delayHead - w.delay + DELAY_N) % DELAY_N, Math.max(0, a), w.ox, w.oy], i * 4);
+    winDark[i] = w.dark;
+  });
+}
+
+// =====================================================================
+//  VIRTUALDJ via OS2L bridge (server.py) – Server-Sent Events
+// =====================================================================
+function connectVDJ() {
+  if (!window.EventSource) return;
+  const es = new EventSource('/events');
+  es.onmessage = ev => {
+    let m; try { m = JSON.parse(ev.data); } catch { return; }
+    if (m.evt === 'beat') {
+      vdjLastBeat = performance.now() / 1000; vdjBpm = m.bpm || vdjBpm;
+      const down = (m.pos ?? 0) % 4 === 0;
+      kickTarget = Math.max(kickTarget, down ? 1 : .75);
+      onKick(m.pos);
+    } else if (m.evt === 'btn' && m.state !== 'off') {
+      const n = String(m.name || '').toLowerCase();
+      if (n === 'drop') triggerDrop();
+      else if (n === 'calm' || n === 'hard') shuffle(n);
+      else if (n === 'shuffle') shuffle();
+      else if (n === 'cam' || n === 'gen' || n === 'win' || n === 'windows') setMode(n === 'windows' ? 'win' : n);
+      else if (n === 'palette') paletteSel.value = (+paletteSel.value + 1) % PALETTES.length;
+      else if (n === 'flash') flash = 1;
+      else if (n === 'auto') $('auto').checked = !$('auto').checked;
+      showState('VDJ: ' + n, 1.5);
+    } else if (m.evt === 'cmd') {
+      if (m.id === 1) { intensity = m.param; }               // optional: manual intensity fader
+    }
+  };
+  es.onerror = () => {};   // plain http.server: no bridge, silently ignore
+}
+connectVDJ();
+
+// =====================================================================
+//  RENDER LOOP
+// =====================================================================
+let last = performance.now(), time = 0, travel = 0;
+function common(pr, w, h) {
+  gl.uniform2f(pr.u('uRes'), w, h);
+  gl.uniform1f(pr.u('uTime'), time); gl.uniform1f(pr.u('uTravel'), travel);
+  gl.uniform1f(pr.u('uBass'), bass); gl.uniform1f(pr.u('uMid'), mid);
+  gl.uniform1f(pr.u('uHigh'), high); gl.uniform1f(pr.u('uKick'), kick);
+}
+function bindTex(unit, tex) { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, tex); }
+function target(f) { gl.bindFramebuffer(gl.FRAMEBUFFER, f ? f.fb : null); gl.viewport(0, 0, f ? f.w : W, f ? f.h : H); }
+
+function frame(now) {
+  const dt = Math.min((now - last) / 1000, .05); last = now;
+  analyse(dt, now / 1000);
+  for (let i = 0; i < 8; i++) rings[i] += dt;
+  time += dt * (.7 + mid * .8);
+  travel += dt * (.04 + bass * .25 + kick * .35);
+
+  // camera upload
+  if (hasCam && video.readyState >= 2 && video.currentTime !== lastVideoTime) {
+    lastVideoTime = video.currentTime;
+    gl.bindTexture(gl.TEXTURE_2D, camTex);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, video);
+    camAspect = video.videoWidth / video.videoHeight || camAspect;
+    if ((delayTick++ & 1) === 0 && usesWindows()) {
+      if (delayW !== video.videoWidth || delayH !== video.videoHeight) allocDelay(video.videoWidth, video.videoHeight);
+      delayHead = (delayHead + 1) % DELAY_N;
+      gl.bindTexture(gl.TEXTURE_2D_ARRAY, delayTex);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+      gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, delayHead, delayW, delayH, 1, gl.RGBA, gl.UNSIGNED_BYTE, video);
+    }
+  }
+
+  // 1) motion / tracking
+  const mOut = motion[mi ^ 1];
+  target(mOut); gl.useProgram(P_MOTION.p); common(P_MOTION, mOut.w, mOut.h);
+  bindTex(0, camTex); bindTex(1, motion[mi].tex); bindTex(2, bg.tex);
+  gl.uniform1i(P_MOTION.u('uCam'), 0); gl.uniform1i(P_MOTION.u('uPrev'), 1); gl.uniform1i(P_MOTION.u('uBg'), 2);
+  gl.uniform1f(P_MOTION.u('uHasCam'), hasCam ? 1 : 0); gl.uniform1f(P_MOTION.u('uHasBg'), hasBg ? 1 : 0);
+  gl.uniform1f(P_MOTION.u('uCamAspect'), camAspect); gl.uniform1f(P_MOTION.u('uScreenAspect'), W / H);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  mi ^= 1;
+  updateWindows(dt);
+  flash *= Math.exp(-dt / .5);
+
+  // 2) layers
+  target(scene); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.useProgram(P_LAYER.p); common(P_LAYER, W, H);
+  bindTex(0, camTex); bindTex(1, motion[mi].tex);
+  gl.uniform1i(P_LAYER.u('uCam'), 0); gl.uniform1i(P_LAYER.u('uMotion'), 1);
+  gl.uniform1f(P_LAYER.u('uHasCam'), hasCam ? 1 : 0); gl.uniform1f(P_LAYER.u('uHasBg'), hasBg ? 1 : 0);
+  gl.uniform1f(P_LAYER.u('uCamAspect'), camAspect);
+  gl.uniform1f(P_LAYER.u('uGrid'), +ctl('grid').value); gl.uniform1f(P_LAYER.u('uThr'), +ctl('thr').value);
+  gl.uniform1fv(P_LAYER.u('uSpec'), spec); gl.uniform1fv(P_LAYER.u('uRing'), rings);
+  gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D_ARRAY, delayTex);
+  gl.uniform1i(P_LAYER.u('uDelay'), 2);
+  gl.uniform4fv(P_LAYER.u('uWin'), winRect); gl.uniform4fv(P_LAYER.u('uWinP'), winP);
+  gl.uniform1fv(P_LAYER.u('uWinDark'), winDark);
+  gl.uniform1i(P_LAYER.u('uWinCount'), wins.length);
+  gl.uniform1f(P_LAYER.u('uWinTint'), +ctl('winTint').value);
+  gl.enable(gl.BLEND);
+  for (const s of slots) {
+    if (s.src < 0 || s.op <= 0) continue;
+    if (s.blend === 0) gl.blendFunc(gl.ONE, gl.ONE);
+    else if (s.blend === 1) gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_COLOR);
+    else if (s.blend === 2) gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    else gl.blendFunc(gl.DST_COLOR, gl.ZERO);
+    gl.uniform3fv(P_LAYER.u('uPal'), PALETTES[s.pal >= 0 ? s.pal : +paletteSel.value].f);
+    gl.uniform1i(P_LAYER.u('uStyle'), s.src); gl.uniform1i(P_LAYER.u('uBlend'), s.blend);
+    gl.uniform1f(P_LAYER.u('uOpacity'), s.op);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+  gl.disable(gl.BLEND);
+
+  // 3) post / feedback
+  const pOut = post[pi ^ 1];
+  target(pOut); gl.useProgram(P_POST.p); common(P_POST, W, H);
+  bindTex(0, scene.tex); bindTex(1, post[pi].tex);
+  gl.uniform1i(P_POST.u('uScene'), 0); gl.uniform1i(P_POST.u('uPrev'), 1);
+  gl.uniform1f(P_POST.u('uTrail'), +ctl('trail').value);
+  gl.uniform1f(P_POST.u('uPixel'), +ctl('pixel').value);
+  gl.uniform1f(P_POST.u('uGlitch'), +ctl('glitch').value);
+  gl.uniform1f(P_POST.u('uZoom'), (.004 + kick * .035 + flash * .03) * +ctl('zoom').value);
+  gl.uniform1f(P_POST.u('uFlash'), flash);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  pi ^= 1;
+
+  // 4) present
+  target(null); gl.useProgram(P_PRESENT.p); common(P_PRESENT, W, H);
+  bindTex(0, post[pi].tex); gl.uniform1i(P_PRESENT.u('uTex'), 0);
+  gl.uniform1f(P_PRESENT.u('uScan'), +ctl('scan').value);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+  if (!document.body.classList.contains('ui-hidden')) {
+    $('mB').style.height = bass * 100 + '%'; $('mM').style.height = mid * 100 + '%';
+    $('mH').style.height = high * 100 + '%'; $('mK').style.height = kick * 100 + '%';
+    $('mE').style.height = intensity * 100 + '%';
+    const sec = now / 1000;
+    const mood = intensity < .4 ? 'ruhig' : intensity > .7 ? 'hart' : 'mittel';
+    $('state').textContent = sec < stateUntil && stateText ? '● ' + stateText : analyser ? `● Energie: ${mood}` : '● warte auf Audio';
+    $('vdj').textContent = vdjActive() ? `VirtualDJ: verbunden · ${vdjBpm.toFixed(1)} BPM · Beat ${kicks}` : 'VirtualDJ: nicht verbunden';
+    $('vdj').style.color = vdjActive() ? '#7dffb0' : '#6f6380';
+  }
+  if (now - lastBusPost > 200) {
+    lastBusPost = now;
+    const p = PALETTES[+paletteSel.value];
+    lightBus.postMessage({ t: 'state', intensity, inBreak, palette: p.c });
+  }
+  requestAnimationFrame(frame);
+}
+let lastBusPost = 0;
+
+addEventListener('resize', resize);
+resize();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
