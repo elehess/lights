@@ -1,5 +1,10 @@
 # Was ist neu
 
+## 1.4.1
+- **Handy springt nicht mehr:** Sind am Mac mehrere Lights-Fenster offen, bleibt das Handy jetzt fest bei einem (das mit den meisten Lichtern, sonst VirtualDJ statt Demo) – kein Hin und Her zwischen „Demo“ und „VirtualDJ“ mehr.
+- **Querformat nutzt den ganzen Bildschirm:** weniger Rand an der Kamera-Seite, alle Farben auf einen Blick.
+- **Ruhigeres Handy-Layout:** Die Infokarte hat feste Höhen, lange Titel werden mit „…“ gekürzt statt umzubrechen.
+
 ## 1.4.0
 - **Geteilte Shows:** Im Editor „Show teilen“ – deine Freunde sehen sie unter Bibliothek → „Geteilte Shows“ (mit Ersteller). Hast du denselben Song, übernimmst du die Show im Editor mit „Geteilte Show …“. Einmalig unter „Geräte → Geteilte Shows“ Namen und Gruppen-Code eintragen.
 - **Songordner wählen:** In der Bibliothek unten „Songordner wählen“. Damit spielt der Editor deine Songs auch dann ab, wenn macOS den Ordner für Lights sperrt.

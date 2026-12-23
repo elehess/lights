@@ -52,7 +52,13 @@
   .now { position: relative; border-radius: 18px; padding: 14px 16px; overflow: hidden; background: radial-gradient(120% 140% at 0% 0%, rgba(var(--g), .38), rgba(var(--g), .08) 55%, var(--card) 100%); box-shadow: inset 0 0 0 .5px rgba(var(--g), .35); }
   .now .part { font-size: 34px; font-weight: 800; letter-spacing: -.02em; line-height: 1.05; text-transform: uppercase; text-shadow: 0 0 22px rgba(var(--g), .55); }
   .now .note { font-size: 13px; font-weight: 600; color: var(--glow); margin-left: 6px; letter-spacing: 0; text-transform: none; text-shadow: none; }
-  .now .song { margin-top: 4px; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .now .part { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; height: 1.1em; }
+  .now .note { white-space: nowrap; }
+  .now .row2 { height: 29px; align-items: center !important; white-space: nowrap; }
+  .now .cnt b { line-height: 1; }
+  .now .row2 > * { overflow: hidden; text-overflow: ellipsis; }
+  .top #src { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1; }
+  .now .song { min-height: 1.3em; margin-top: 4px; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .now .row2 { display: flex; justify-content: space-between; align-items: baseline; margin-top: 8px; gap: 10px; font-size: 13px; }
   .now .cnt b { font-size: 22px; font-variant-numeric: tabular-nums; margin-right: 4px; }
   .warn { background: #3a1d1d; color: #ffb4ab; border-radius: 12px; padding: 10px 12px; font-size: 13px; }
@@ -103,6 +109,12 @@
     .now .part { font-size: 26px; }
     .act { grid-template-columns: 3fr 1fr; }
     .drop, .autoBtn { height: 44px; }
+    /* the notch only sits in the middle of the long edge – use most of that strip */
+    #ctl.screen { padding-left: max(10px, calc(env(safe-area-inset-left) - 26px)); padding-right: max(10px, calc(env(safe-area-inset-right) - 26px)); padding-top: 8px; padding-bottom: max(8px, calc(env(safe-area-inset-bottom) - 10px)); }
+    #ctl { grid-template-columns: minmax(220px, 38%) minmax(0, 1fr); }
+    .colors { flex-wrap: wrap; overflow: visible; gap: 7px; }
+    .cd { flex: 0 0 32px; height: 32px; }
+    .cd.ca { flex: 0 0 auto; }
   }
 </style>
 </head>
@@ -266,6 +278,7 @@ function render() {
   $('song').textContent = s.song + (s.artist ? ' – ' + s.artist : '');
   $('cnt').innerHTML = s.cnt ? `<b>${s.cnt.n}</b><span class="sub">${s.cnt.l}</span>` : '';
   $('next').textContent = s.next || '';
+  if (!s.song) $('song').innerHTML = '&nbsp;';
   $('bpm').textContent = s.bpm ? s.bpm + ' BPM' : '–'; $('src').textContent = s.src || '';
   renderPads();
   const ck = JSON.stringify(s.colors);

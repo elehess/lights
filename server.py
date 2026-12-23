@@ -515,11 +515,22 @@ def phone_send(msg, only=None):
                 pass
 
 
+_chosen = {"page": None}
+
+
 def best_page_state():
-    """Several Lights windows may be open – phones see the one that drives the most lights."""
+    """Several Lights windows may be open. Phones follow ONE of them: the one driving the most lights,
+    preferring a window with a real source over a demo. Stay on it until it goes quiet or another is clearly better."""
     now_ = time.time()
-    live = [p for p in page_state.values() if now_ - p["at"] < 5]
-    return max(live, key=lambda p: (p["bt"], p["at"]))["s"] if live else None
+    live = {k: p for k, p in page_state.items() if now_ - p["at"] < 5}
+    if not live:
+        return None
+    score = lambda p: (p["bt"], 0 if str((p["s"] or {}).get("src", "")).startswith("Demo") else 1)
+    best = max(live, key=lambda k: score(live[k]))
+    cur = _chosen["page"]
+    if cur not in live or score(live[best]) > score(live[cur]):
+        _chosen["page"] = cur = best
+    return live[cur]["s"]
 
 
 class Handler(SimpleHTTPRequestHandler):
