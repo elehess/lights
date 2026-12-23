@@ -1,5 +1,9 @@
 # Was ist neu
 
+## 1.4.0
+- **Geteilte Shows:** Im Editor „Show teilen“ – deine Freunde sehen sie unter Bibliothek → „Geteilte Shows“ (mit Ersteller). Hast du denselben Song, übernimmst du die Show im Editor mit „Geteilte Show …“. Einmalig unter „Geräte → Geteilte Shows“ Namen und Gruppen-Code eintragen.
+- **Songordner wählen:** In der Bibliothek unten „Songordner wählen“. Damit spielt der Editor deine Songs auch dann ab, wenn macOS den Ordner für Lights sperrt.
+
 ## 1.3.0
 - **Songs werden wieder erkannt:** Lights liest die Bibliothek jetzt aus VirtualDJ selbst – klappt auch, wenn macOS den Musikordner sperrt, und auf jedem Mac mit VirtualDJ. Neue Songs werden automatisch nachgeladen.
 - **Ambiente in Pausen:** Läuft kein Song, atmen die Lichter ruhig und die Farbe wandert langsam (Amber, Magenta, UV, Eis). Abschaltbar unter „Geräte“.

@@ -21,7 +21,28 @@ raw_cmds = collections.deque(maxlen=400)     # last deck messages, for /debug/cm
 VDJ_HOME = os.path.expanduser("~/Library/Application Support/VirtualDJ")
 HISTORY_DIR = os.path.join(VDJ_HOME, "History")
 VDJ_DB = os.path.join(VDJ_HOME, "database.xml")
-LIBRARY = os.path.realpath(os.path.expanduser(os.environ.get("LIBRARY", "~/Desktop/Musike")))
+SETTINGS_FILE = os.path.expanduser("~/Library/Application Support/Lights/settings.json")
+
+
+def load_settings():
+    try:
+        with open(SETTINGS_FILE) as fh:
+            return json.load(fh)
+    except (OSError, ValueError):
+        return {}
+
+
+def save_settings(st):
+    os.makedirs(os.path.dirname(SETTINGS_FILE), exist_ok=True)
+    tmp = SETTINGS_FILE + ".tmp"
+    with open(tmp, "w") as fh:
+        json.dump(st, fh, indent=1)
+    os.chmod(tmp, 0o600)                      # holds the share key
+    os.replace(tmp, SETTINGS_FILE)
+
+
+SETTINGS = load_settings()
+LIBRARY = os.path.realpath(os.path.expanduser(os.environ.get("LIBRARY") or SETTINGS.get("library") or "~/Desktop/Musike"))
 # Shows live OUTSIDE this app folder so they survive anything that happens to the app.
 SHOWS_DIR = os.path.expanduser("~/Documents/LIGHTS Shows")
 SHOWS = os.path.join(SHOWS_DIR, "shows.json")
@@ -197,6 +218,111 @@ def save_show(path, show):
             json.dump(data, fh, ensure_ascii=False, indent=1)
         os.replace(tmp, SHOWS)
         return data
+
+
+# ---------------------------------------------------------------- song folder chosen in the app
+def find_library_root(name):
+    """The browser only tells us the folder's name; VirtualDJ's database knows the full paths."""
+    counts = {}
+    for p in vdj_db_all():
+        i = p.find("/" + name + "/")
+        if i >= 0:
+            root = p[:i + len(name) + 1]
+            counts[root] = counts.get(root, 0) + 1
+    return max(counts, key=counts.get) if counts else None
+
+
+def vdj_db_all():
+    try:
+        import xml.etree.ElementTree as ET
+        return [s.get("FilePath", "") for s in ET.parse(VDJ_DB).getroot().iter("Song")]
+    except Exception:
+        return []
+
+
+# ---------------------------------------------------------------- shared shows (private GitHub repo, one key for the group)
+_shares = {"at": 0, "index": None}
+
+
+def shows_repo():
+    try:
+        with open(os.path.join(ROOT, "update.json")) as fh:
+            return json.load(fh).get("shows_repo") or "elehess/lights-shows"
+    except (OSError, ValueError):
+        return "elehess/lights-shows"
+
+
+def gh_api(method, path, body=None, token=None):
+    """GitHub REST call; the key goes to curl on stdin, never on the command line."""
+    tok = token or SETTINGS.get("share_token")
+    if not tok:
+        raise RuntimeError("Kein Gruppen-Code eingegeben")
+    cfg = f'header = "Authorization: Bearer {tok}"\nheader = "Accept: application/vnd.github+json"\n'
+    args = ["curl", "-sS", "-m", "20", "-K", "-", "-X", method, "-w", "\n%{http_code}", f"https://api.github.com/{path}"]
+    if body is not None:
+        args += ["-H", "Content-Type: application/json", "--data-binary", "@-"]
+        cfg += "\n"   # config ends; body follows via a temp file instead (stdin is the config)
+    if body is not None:
+        with tempfile.NamedTemporaryFile("w", delete=False, suffix=".json") as tf:
+            json.dump(body, tf); bpath = tf.name
+        args[-1] = "@" + bpath
+    try:
+        out = subprocess.run(args, input=cfg, capture_output=True, text=True).stdout
+    finally:
+        if body is not None:
+            os.unlink(bpath)
+    txt, _, code = out.rpartition("\n")
+    data = json.loads(txt) if txt.strip() else {}
+    if not code.isdigit() or int(code) >= 400:
+        raise RuntimeError({"401": "Gruppen-Code ungültig", "403": "Gruppen-Code darf nicht schreiben", "404": "Gruppen-Code passt nicht zum Show-Speicher"}.get(code, f"GitHub-Fehler {code}"))
+    return data
+
+
+def gh_get_file(path):
+    import base64
+    d = gh_api("GET", f"repos/{shows_repo()}/contents/{path}")
+    return json.loads(base64.b64decode(d["content"]).decode()), d["sha"]
+
+
+def gh_put_file(path, obj, msg, sha=None):
+    import base64
+    body = {"message": msg, "content": base64.b64encode(json.dumps(obj, ensure_ascii=False, indent=1).encode()).decode()}
+    if sha:
+        body["sha"] = sha
+    return gh_api("PUT", f"repos/{shows_repo()}/contents/{path}", body)
+
+
+def shares_index(force=False):
+    if force or not _shares["index"] or time.time() - _shares["at"] > 60:
+        _shares["index"] = gh_get_file("index.json")[0].get("shows", [])
+        _shares["at"] = time.time()
+    return _shares["index"]
+
+
+def share_publish(req):
+    user = (SETTINGS.get("user") or "").strip()
+    if not user:
+        raise RuntimeError("Erst deinen Namen eintragen (Geräte → Geteilte Shows)")
+    song, show = req["song"], req["show"]
+    slug = re.sub(r"[^a-z0-9]+", "-", f"{song.get('artist', '')} {song.get('title', '')}".lower()).strip("-")[:60] or "song"
+    path = f"shows/{re.sub(r'[^A-Za-z0-9]+', '_', user)}/{slug}-{round(song.get('length') or 0)}.json"
+    entry = {"path": path, "user": user, "artist": song.get("artist", ""), "title": song.get("title", ""),
+             "length": song.get("length"), "bpm": song.get("bpm"), "parts": len(show.get("regions") or []), "at": int(time.time())}
+    try:
+        old = gh_get_file(path)[1]
+    except RuntimeError:
+        old = None
+    gh_put_file(path, {**entry, "show": show}, f"{user}: {entry['artist']} – {entry['title']}", old)
+    for _ in range(3):                       # index.json: read-modify-write, retry if someone else just wrote it
+        idx, sha = gh_get_file("index.json")
+        shows = [e for e in idx.get("shows", []) if e["path"] != path] + [entry]
+        try:
+            gh_put_file("index.json", {"shows": shows}, f"Index: {user}", sha)
+            break
+        except RuntimeError:
+            time.sleep(1)
+    _shares.update(index=shows, at=time.time())
+    return entry
 
 
 # ---------------------------------------------------------------- version + updates (GitHub releases)
@@ -488,6 +614,22 @@ class Handler(SimpleHTTPRequestHandler):
         if not self.is_local():
             return self.deny()
         # ---- everything below: only this Mac
+        if u.path == "/api/settings":
+            return self.send_json({"user": SETTINGS.get("user", ""), "library": LIBRARY, "share": bool(SETTINGS.get("share_token")),
+                                   "share_ok": SETTINGS.get("share_ok", False), "repo": shows_repo()})
+        if u.path == "/api/shares":
+            try:
+                return self.send_json({"ok": True, "shows": shares_index(parse_qs(u.query).get("force") == ["1"])})
+            except Exception as e:
+                return self.send_json({"ok": False, "error": str(e), "shows": []})
+        if u.path == "/api/share":
+            p = parse_qs(u.query).get("p", [""])[0]
+            if not re.fullmatch(r"shows/[A-Za-z0-9_]+/[a-z0-9-]+\.json", p):
+                return self.send_json({"ok": False, "error": "bad path"}, 400)
+            try:
+                return self.send_json({"ok": True, **gh_get_file(p)[0]})
+            except Exception as e:
+                return self.send_json({"ok": False, "error": str(e)})
         if u.path == "/update/check":
             return self.send_json(check_update(parse_qs(u.query).get("force") == ["1"]))
         if u.path == "/remote/devices":
@@ -647,6 +789,33 @@ class Handler(SimpleHTTPRequestHandler):
             if st is c.get("s"):
                 phone_send({"evt": "state", "s": st})
             return self.send_json({"ok": True, "phones": len(phones)})
+        if self.path == "/api/settings":
+            global LIBRARY
+            c = self.read_json()
+            if "user" in c:
+                SETTINGS["user"] = str(c["user"]).strip()[:24]
+            if c.get("token") is not None:
+                tok = str(c["token"]).strip()
+                if tok:
+                    try:
+                        r = gh_api("GET", f"repos/{shows_repo()}", token=tok)
+                        if not r.get("permissions", {}).get("push"):
+                            return self.send_json({"ok": False, "error": "Der Code darf nur lesen – bitte mit Schreibrecht anlegen"})
+                    except Exception as e:
+                        return self.send_json({"ok": False, "error": str(e)})
+                SETTINGS["share_token"] = tok; SETTINGS["share_ok"] = bool(tok)
+            if c.get("libraryName"):
+                root = find_library_root(str(c["libraryName"]))
+                if not root:
+                    return self.send_json({"ok": False, "error": "VirtualDJ kennt noch keine Songs aus diesem Ordner – öffne sie einmal in VirtualDJ"})
+                SETTINGS["library"] = root; LIBRARY = root; _db_cache["mtime"] = None
+            save_settings(SETTINGS)
+            return self.send_json({"ok": True, "library": LIBRARY})
+        if self.path == "/api/share/publish":
+            try:
+                return self.send_json({"ok": True, "entry": share_publish(self.read_json())})
+            except Exception as e:
+                return self.send_json({"ok": False, "error": str(e)})
         if self.path == "/update/install":
             if _upd["busy"]:
                 return self.send_json({"ok": False, "error": "läuft schon"})
