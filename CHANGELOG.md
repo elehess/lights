@@ -1,5 +1,11 @@
 # Was ist neu
 
+## 1.3.0
+- **Songs werden wieder erkannt:** Lights liest die Bibliothek jetzt aus VirtualDJ selbst – klappt auch, wenn macOS den Musikordner sperrt, und auf jedem Mac mit VirtualDJ. Neue Songs werden automatisch nachgeladen.
+- **Ambiente in Pausen:** Läuft kein Song, atmen die Lichter ruhig und die Farbe wandert langsam (Amber, Magenta, UV, Eis). Abschaltbar unter „Geräte“.
+- **Handy-App aufgeräumt:** Nichts überlappt mehr – hochkant scrollt die Seite, quer passt alles auf den Bildschirm.
+- Handy verliert die Verbindung nicht mehr, wenn das Lights-Fenster am Mac im Hintergrund ist.
+
 ## 1.2.0
 - **Lights als eigene App:** Oben auf „Als App installieren“ klicken – dann hat Lights ein eigenes Fenster und ein eigenes Symbol im Dock. Rechtsklick aufs Symbol → Optionen → Im Dock behalten.
 - Öffnest du Lights aus dem Dock und es läuft noch nicht, startet es sich selbst und lädt dann.

@@ -414,6 +414,7 @@
 <div class="scrim" id="setup" hidden>
   <div class="sheet">
     <div class="sheetHead"><h2>Geräte <span class="sub" id="appVer" style="font-size:12px;font-weight:400;margin-left:6px"></span></h2><button class="btn pri" id="setupDone">Fertig</button></div>
+    <div class="card grp"><div class="row"><span>Ambiente in Pausen</span><span class="sub grow" style="font-size:12px">ruhiges Licht, wenn kein Song läuft</span><input type="checkbox" id="ambientChk" style="width:18px;height:18px"></div></div>
     <div class="card grp"><div class="row"><span>Setup</span><div class="segc wide grow" id="setupSeg"><button data-v="small">Klein · 1</button><button data-v="medium">Mittel · 3</button><button data-v="big">Groß · 6</button></div></div></div>
     <div><div class="cap" style="margin:0 0 6px 4px">Lichter · Bluetooth</div><div class="card grp" id="tubes"></div>
       <div class="sub" style="font-size:12px;margin:6px 4px 0">Neewer-App am Handy vorher schließen. Die MAC brauchst du nur für „Strobe im Licht“ (am Handy mit „nRF Connect“ ablesen).</div></div>
@@ -507,6 +508,7 @@ const FX = {
   wave:       { t: 'Wave',         d: 'Weich vom DJ nach hinten',   k: 'scene' },
   alternate:  { t: 'Ping-Pong',    d: 'DJ ↔ Crowd im Beat',         k: 'scene' },
   drift:      { t: 'Drift',        d: 'Verlauf wandert langsam',    k: 'scene' },
+  ambient:    { t: 'Ambiente',     d: 'Ruhiges Licht, wenn nichts läuft', k: 'scene' },
   pixflow:    { t: 'Farbfluss',    d: 'Verlauf fließt durchs Licht', k: 'scene', px: 1 },
   pixbounce:  { t: 'Lauflicht',    d: 'Licht wandert hin und her',  k: 'scene', px: 2 },
   djonly:     { t: 'Nur DJ',       d: 'Crowd aus',                  k: 'scene' },
@@ -539,6 +541,8 @@ const SCENES = {
   djonly: x => ({ v: x.zone === 'dj' ? 1 : 0 }),
   frontonly: x => ({ v: x.zone === 'crowd' ? 1 : 0 }),
   beatstrobe: x => ({ v: strobeOn(x.c), white: 1 }),
+  // no beat: slow breathing in time (not in beats), a soft gradient drifting across the rig
+  ambient: x => ({ v: .26 + .16 * (.5 - .5 * Math.cos(x.c.now * .42 + x.g * 2.4)), gs: .5 + .5 * Math.sin(x.c.now * .09 + x.g * 1.8) }),
   drift: x => ({ v: .6 + .2 * Math.sin(x.c.now * .6 + x.g * 3), gs: .5 + .5 * Math.sin(x.c.now * .35 * x.tp + x.g * 2.5) }),
   // pixel effects run inside the tube (needs the light's MAC); these are the fallback / average colour
   pixflow: x => ({ v: .9, gs: .5 + .5 * Math.sin(x.c.phase * x.tp * Math.PI / 4 + x.g * 3) }),
@@ -579,7 +583,7 @@ function onBeat(t, pos, src, bpm) {
 }
 const clockAt = t => { const phase = clock.beatNum + (t - clock.lastBeat) / clock.period; return { now: t, phase, beat: Math.floor(phase), period: clock.period }; };
 let taps = [];
-function tap() { const t = now(); taps = taps.filter(x => t - x < 3); taps.push(t); if (taps.length >= 2) clock.period = (taps.at(-1) - taps[0]) / (taps.length - 1); demo = false; onBeat(t, null, 'Tap', 60 / clock.period); }
+function tap() { const t = now(); if (taps.length && t - taps.at(-1) < .15) return; taps = taps.filter(x => t - x < 3); taps.push(t); if (taps.length >= 2) clock.period = (taps.at(-1) - taps[0]) / (taps.length - 1); demo = false; onBeat(t, null, 'Tap', 60 / clock.period); }
 
 // =====================================================================
 //  LIBRARY + SHOWS
@@ -654,6 +658,7 @@ function onMasterChange() {           // OS2L 'change': the master deck switched
 function resolveLive() {
   const ld = linkActive() && lead ? decks[lead] : null;
   if (ld && !ld.song) {
+    if (ld.len && now() - (relib.at || -99) > 30) relib();      // maybe new in VirtualDJ since the start
     $('nowTitle').textContent = ld.len ? 'Song nicht in der Bibliothek' : 'Deck ' + lead + ' ist leer'; $('nowArtist').textContent = 'Deck ' + lead + ' · Auto im Beat';
     const badge = $('nowBadge'); badge.textContent = 'Auto'; badge.classList.remove('show'); $('nowGrid').textContent = ''; $('nowQueue').textContent = ''; $('nextBtn').hidden = true; paintLiveDots(); return;
   }
@@ -698,6 +703,11 @@ const mkDeck = () => ({ vol: 0, rawVol: 0, sec: 0, len: 0, bpm: 0, rx: -99, play
 const decks = { 1: mkDeck(), 2: mkDeck() };
 let linkLast = -99, lead = 0, mixSince = 0, mixing = false, mixFade = 0;
 const linkActive = () => now() - linkLast < 2.5;
+// fetch the library again and re-match the decks (a song added in VirtualDJ after Lights started)
+function relib() {
+  relib.at = now();
+  loadLibrary().then(() => [1, 2].forEach(n => { const d = decks[n]; if (!d.song && d.len) d.song = matchSong(d.len, d.bpm); }), () => {});
+}
 function matchSong(len, bpm) {
   if (!len) return null;
   const cand = LIB.songs.filter(s => s.length && Math.abs(s.length - len) < 1.05 && (!bpm || !s.bpm || Math.abs(s.bpm - bpm) < .8 || Math.abs(s.bpm * 2 - bpm) < .8 || Math.abs(s.bpm / 2 - bpm) < .8));
@@ -811,6 +821,19 @@ function effectiveColor() {
   if (liveColor) return liveColor;
   return cur ? songColor(cur.path) : { a: 2, b: null };
 }
+// Ambiente: nothing is playing (LINK sees no playing deck, or VirtualDJ/Tap/Pixel VJ beats stopped)
+let ambientOn = localStorage.lightsAmbient !== '0', idleSince = null;
+function idleNow(t) {
+  if (!ambientOn || editorPlaying()) return false;
+  const idle = linkActive() ? !deckPlaying(decks[1]) && !deckPlaying(decks[2]) : !demo && t - clock.lastSrc > 3;
+  if (!idle) { idleSince = null; return false; }
+  idleSince ??= t; return t - idleSince > 1.5;                 // ignore a short hiccup
+}
+const AMB_PAL = [3, 4, 5, 6];                                   // Amber → Magenta → UV → Eis, ~40 s each
+function ambientColors(t) {
+  const k = t / 40, i = Math.floor(k), f = frac(k), e = f * f * (3 - 2 * f), P = j => COLORS[AMB_PAL[((j % 4) + 4) % 4]];
+  return { A: mixHS(P(i), P(i + 1), e), B: mixHS(P(i + 1), P(i + 2), e) };
+}
 function frameState(t) {
   const lat = +$('lat').value / 1000;
   let c, song = null, st = null;
@@ -845,7 +868,7 @@ function frameState(t) {
   const rr = S.riser?.r || null;
   if (lastRiserRegion && rr !== lastRiserRegion && st != null && st >= lastRiserRegion.out - .05 && st < lastRiserRegion.out + 1) { hitAt = t; dropMoment(); }
   lastRiserRegion = rr;
-  if (S.scene === 'auto') S.scene = autoScene(c);
+  if (S.scene === 'auto') { if (idleNow(t)) { S.scene = 'ambient'; S.ambient = true; } else S.scene = autoScene(c); }
   else S.fromShow = true;
   // pads always win
   if (sceneStack.length) { S.scene = sceneStack.at(-1); S.fromPad = true; }
@@ -858,6 +881,7 @@ function frameState(t) {
   const fk = (t - switchAt) / (c.period * 4);
   if (prevCol && fk < 1) { const PA = prevCol.A || COLORS[prevCol.a], PB = prevCol.B || (prevCol.b != null ? COLORS[prevCol.b] : PA); S.A = mixHS(PA, A, fk); S.B = mixHS(PB, B, fk); }
   if (S.mix) mixColorNow = { A: S.A, B: S.B };
+  if (S.ambient && !liveColor) { const a = ambientColors(t); S.A = a.A; S.B = a.B; }
   return S;
 }
 function look(tb, S) {
@@ -893,6 +917,7 @@ function partName(S) {
   if (S.mods.strobe) return 'Strobe';
   if (S.mods.strobeC) return 'Strobe Farbe';
   if (S.riser) return S.riser.held ? 'Rise · Takt ' + (Math.floor(S.riser.p * 8) + 1) : 'Rise → Drop';
+  if (S.ambient && !S.fromPad) return 'Ambiente';
   return FX[S.scene].t + (S.fromPad ? (S.scene === latched ? ' · bis Drop' : ' · Pad') : S.fromShow ? '' : S.mix ? ' · Mix' : ' · Auto');
 }
 
@@ -1172,10 +1197,10 @@ const segV = id => +($(id).querySelector('.on')?.dataset.v || 1);
 function remoteSnapshot() {
   const cw = $('cntWrap').style.visibility !== 'hidden';
   return {
-    part: $('bigPart').textContent, note: $('bigNote').textContent.replace(/^· /, ''), song: $('nowTitle').textContent, artist: $('nowArtist').textContent,
+    ...(() => { const [p, n] = S ? partName(S).split(' · ') : ['Auto', '']; return { part: p.replace(/ → .*/, '').toUpperCase(), note: n || '' }; })(), song: $('nowTitle').textContent, artist: $('nowArtist').textContent,
     next: $('bigNext').textContent, cnt: cw ? { n: $('cntN').textContent, l: $('cntL').textContent } : null,
     bpm: S ? Math.round(60 / S.c.period) : 0, beat: S ? S.c.phase : 0, per: S ? S.c.period : .5,
-    glow: glowKey, held: Object.keys(held), latched, color: liveColor ? liveColor.a : null, auto: effectiveColor().a,
+    glow: S ? hsvToRgb(S.A.h, Math.max(S.A.s, 0), 1).map(x => Math.round(x * 255)).join(',') : glowKey, held: Object.keys(held), latched, color: liveColor ? liveColor.a : null, auto: effectiveColor().a,
     bright: +$('master').value, tempo: segV('tempo'), strobe: segV('strobeSub'),
     src: $('srcName').textContent, bt: $('btInfo').textContent,
     pads: PADS.map(bk => bk.map(id => ({ id, t: FX[id].t, d: FX[id].d, k: FX[id].k, latch: LATCH.has(id) }))),
@@ -1191,7 +1216,7 @@ async function postRemote() {
     await fetch('/remote/state', { method: 'POST', body: JSON.stringify({ page: PAGE_ID, bt, s: remoteSnapshot() }) });
   } catch {} finally { remoteBusy = false; }
 }
-setInterval(postRemote, 250);
+// sent from the engine's worker clock (below), which Chrome does not slow down when the window is in the background
 function onDevices(m) {
   phoneDevs = m.devices || []; phonesMax = m.max || 3; phonesOnline = phoneDevs.filter(d => d.online).length;
   $('phonesN').textContent = phonesOnline || phoneDevs.length; $('phonesBtn').classList.toggle('online', phonesOnline > 0);
@@ -1265,6 +1290,7 @@ $('updGo').onclick = async () => {
   location.reload();
 };
 checkUpdate(); setInterval(checkUpdate, 3600e3);
+$('ambientChk').checked = ambientOn; $('ambientChk').onchange = () => { ambientOn = $('ambientChk').checked; localStorage.lightsAmbient = ambientOn ? '1' : '0'; };
 // Chrome can install Lights as its own app: own window, own icon in the Dock
 navigator.serviceWorker?.register('/pixel/sw.js').catch(() => {});
 let installEv = null;
@@ -1631,7 +1657,8 @@ function tick() {
   activeTubes().forEach(tb => { const L = look(tb, S); tb.look = L; send(tb, L, t, S); });
 }
 const worker = new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),10)'], { type: 'text/javascript' })));
-worker.onmessage = tick;
+let remoteAt = 0;
+worker.onmessage = () => { tick(); const t = now(); if (t - remoteAt > .25) { remoteAt = t; postRemote(); } };
 
 // =====================================================================
 //  PREVIEW · raymarched outdoor scene (trees, steel cables, DJ)

@@ -92,7 +92,7 @@ def vdj_db():
     try:
         for s in ET.parse(VDJ_DB).getroot().iter("Song"):
             p = s.get("FilePath", "")
-            if not p.startswith(LIBRARY):
+            if not p or p.startswith(("http", "td", "netsearch")) or (os.path.isdir(LIBRARY) and not p.startswith(LIBRARY)):
                 continue
             d, sc, inf, tg = {}, s.find("Scan"), s.find("Infos"), s.find("Tags")
             if tg is not None:
@@ -112,7 +112,15 @@ def vdj_db():
 
 
 def library():
+    """Songs in the music folder, enriched with VirtualDJ's beat grid. If macOS does not let this app
+    read the folder (Desktop/Documents need a permission), the VirtualDJ database alone is enough."""
     db, songs, folders = vdj_db(), [], []
+    try:
+        readable = bool(os.listdir(LIBRARY))
+    except OSError:
+        readable = False
+    if not readable and db:
+        return library_from_db(db)
     for dirpath, dirnames, filenames in os.walk(LIBRARY):
         dirnames[:] = sorted(d for d in dirnames if not d.startswith("."))
         rel = os.path.relpath(dirpath, LIBRARY)
@@ -134,7 +142,29 @@ def library():
             n += 1
         if folder:
             folders.append({"path": folder, "name": os.path.basename(folder), "depth": folder.count(os.sep), "count": n})
-    return {"root": LIBRARY, "folders": folders, "songs": songs}
+    return {"root": LIBRARY, "folders": folders, "songs": songs, "source": "folder"}
+
+
+def library_from_db(db):
+    root = LIBRARY if os.path.isdir(LIBRARY) or any(p.startswith(LIBRARY) for p in db) else os.path.commonpath(list(db)) if db else ""
+    songs, counts = [], {}
+    for full, info in sorted(db.items()):
+        rel = os.path.relpath(full, root) if root and full.startswith(root) else os.path.basename(full)
+        folder, fn = os.path.dirname(rel), os.path.basename(full)
+        base = os.path.splitext(fn)[0]
+        artist, title = info.get("artist", ""), info.get("title", "")
+        if not title:
+            artist, _, title = base.partition(" - ") if " - " in base else ("", "", base)
+        songs.append({"path": full, "folder": folder, "file": fn, "artist": artist, "title": title,
+                      "remix": info.get("remix", ""), "bpm": info.get("bpm"), "spb": info.get("spb"),
+                      "phase": info.get("phase"), "key": info.get("key", ""), "length": info.get("length"),
+                      "breaks": info.get("breaks", [])})
+        f = folder
+        while f:                                   # every parent folder shows up in the sidebar
+            counts[f] = counts.get(f, 0) + (1 if f == folder else 0)
+            f = os.path.dirname(f)
+    folders = [{"path": f, "name": os.path.basename(f), "depth": f.count(os.sep), "count": n} for f, n in sorted(counts.items())]
+    return {"root": root, "folders": folders, "songs": songs, "source": "virtualdj"}
 
 
 # ---------------------------------------------------------------- shows (one file, merged per song, with backups)
