@@ -13,6 +13,7 @@ rm -rf "$APP" "$OUT/dmg"; mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resource
 # payload: everything the app needs, nothing else
 cp server.py index.html update.json "$APP/Contents/Resources/payload/"
 cp pixel/index.html pixel/lights.html pixel/remote.html pixel/remote-icon.png pixel/app-icon-192.png pixel/app-icon-512.png pixel/lights.webmanifest pixel/sw.js "$APP/Contents/Resources/payload/pixel/"
+cp -R vdj "$APP/Contents/Resources/payload/"
 echo "$VER" > "$APP/Contents/Resources/payload/VERSION"
 # the same files as an update package for the in-app updater
 rm -f "$OUT/lights-update-$VER.zip"

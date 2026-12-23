@@ -8,32 +8,18 @@ Einmal etwa 10 Minuten. Danach reicht es, Lights und VirtualDJ zu öffnen.
 2. Lights öffnen. macOS blockiert es beim ersten Mal: **Systemeinstellungen → Datenschutz & Sicherheit → ganz unten „Dennoch öffnen“**.
 3. Falls Lights danach fragt: **Google Chrome** und die **Apple-Befehlszeilen-Werkzeuge** installieren, dann Lights nochmal öffnen.
 
-## 2. VirtualDJ verbinden
+## 2. Dem Assistenten folgen
 
-1. In VirtualDJ **Einstellungen → Optionen** öffnen und oben nach `os2l` suchen.
-2. **os2l** auf `yes` stellen.
-3. **os2lDirectIp** auf `127.0.0.1:8765` stellen.
-4. VirtualDJ einmal neu starten. Lights muss dabei offen sein.
+Beim ersten Öffnen führt Lights dich durch zwei Schritte:
 
-**Prüfen:** einen Song abspielen. Oben in Lights steht jetzt „VirtualDJ“ statt „Demo“ oder „Frei“, und die Punkte laufen im Takt.
+1. **VirtualDJ verbinden.** VirtualDJ kurz beenden, **Einrichten** klicken, dann **VirtualDJ öffnen**. Ab jetzt verbindet es sich von selbst.
+2. **Songbibliothek wählen.** Den Ordner mit deiner Musik auswählen und den Zugriff erlauben.
 
-Ab jetzt verbindet sich VirtualDJ von selbst.
+Den Assistenten findest du später unter **Geräte → Einrichtung**.
 
-## 3. LINK und Licht-Pads hinzufügen
+**LINK AN musst du nach jedem Start von VirtualDJ einmal drücken.** Du findest es in VirtualDJ bei den Pads auf der Seite **LIGHTS SETUP**. Dann steht oben in Lights „VirtualDJ · 2 Decks“, und Lights kennt beide Decks, die Fader und die Position im Song. Auf den Seiten **LIGHTS A** und **LIGHTS B** liegen die Lichteffekte.
 
-Ohne LINK bekommt Lights nur den Beat und den Song aus dem Verlauf. Mit LINK kennt es beide Decks, die Fader und die genaue Position im Song. Das brauchst du für eigene Shows.
-
-1. VirtualDJ beenden.
-2. Aus dem Ordner [vdj](vdj) die drei Dateien `LIGHTS A.xml`, `LIGHTS B.xml` und `LIGHTS SETUP.xml` laden.
-3. Im Finder **⇧⌘G** drücken, `~/Library/Application Support/VirtualDJ` eingeben und die Dateien in den Ordner **Pads** legen. Gibt es ihn nicht, einfach anlegen.
-4. VirtualDJ öffnen und bei den Pads die Seite **LIGHTS SETUP** auswählen.
-5. **LINK AN** drücken.
-
-**Prüfen:** In Lights steht oben „VirtualDJ · 2 Decks“.
-
-**LINK AN musst du nach jedem Start von VirtualDJ einmal drücken.** Auf den Seiten **LIGHTS A** und **LIGHTS B** liegen die Lichteffekte (Strobe, Blackout, Wave …).
-
-## 4. Lichter verbinden
+## 3. Lichter verbinden
 
 1. Lampen einschalten und die NEEWER-App am Handy ganz schließen. Sonst hält sie die Verbindung fest.
 2. In Lights oben rechts auf **Geräte** und das Setup wählen: Klein (1), Mittel (3) oder Groß (6).
@@ -41,17 +27,21 @@ Ohne LINK bekommt Lights nur den Beat und den Song aus dem Verlauf. Mit LINK ken
 
 **Prüfen:** Neben der Lampe steht „verbunden“ statt „Simulator“.
 
-## 5. Eigene Songs
-
-Die Songliste kommt aus VirtualDJ. Damit der Editor deine Songs auch abspielen kann: **Bibliothek → unten links „Songordner wählen“** und deinen Musikordner auswählen.
-
 ## Wenn etwas nicht geht
 
 | Problem | Lösung |
 |---|---|
-| Oben steht „Demo“ oder „Frei“ | Läuft ein Song? Sonst Schritt 2 prüfen und VirtualDJ neu starten. |
-| „VirtualDJ“, aber nicht „2 Decks“ | **LINK AN** drücken (Schritt 3). |
+| Oben steht „Demo“ oder „Frei“ | Läuft ein Song? Sonst **Geräte → Einrichtung** öffnen und VirtualDJ neu starten. |
+| „VirtualDJ“, aber nicht „2 Decks“ | **LINK AN** drücken (Schritt 2). |
 | Lampe taucht nicht in der Liste auf | NEEWER-App schließen, Lampe aus- und einschalten, näher an den Mac. |
 | Song wird nicht erkannt | Den Song einmal in VirtualDJ laden, damit er analysiert wird. |
+
+## VirtualDJ von Hand einrichten
+
+Nur nötig, falls der Assistent nicht weiterkommt.
+
+1. In VirtualDJ unter **Einstellungen → Optionen** nach `os2l` suchen: **os2l** auf `yes`, **os2lDirectIp** auf `127.0.0.1:8765`.
+2. VirtualDJ beenden und die drei Dateien aus dem Ordner [vdj](vdj) nach `~/Library/Application Support/VirtualDJ/Pads` legen.
+3. VirtualDJ wieder öffnen.
 
 Handy als Fernbedienung und Updates: siehe [README](README.md).

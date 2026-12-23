@@ -220,6 +220,68 @@ def save_show(path, show):
         return data
 
 
+# ---------------------------------------------------------------- first-run setup of VirtualDJ
+VDJ_OPTIONS = {"os2l": "yes", "os2lDirectIp": f"127.0.0.1:{OS2L_PORT}"}
+VDJ_PADS = ("LIGHTS A.xml", "LIGHTS B.xml", "LIGHTS SETUP.xml")
+
+
+def vdj_app():
+    return next((p for p in ("/Applications/VirtualDJ.app", os.path.expanduser("~/Applications/VirtualDJ.app")) if os.path.isdir(p)), None)
+
+
+def vdj_running():
+    return subprocess.run(["pgrep", "-x", "VirtualDJ"], capture_output=True).returncode == 0
+
+
+def vdj_settings_text():
+    try:
+        with open(os.path.join(VDJ_HOME, "settings.xml"), encoding="utf-8", newline="") as fh:
+            return fh.read()
+    except (OSError, ValueError):
+        return None
+
+
+def vdj_configured(txt):
+    return all(re.search(rf"<{k}(?: [^>]*)?>\s*{re.escape(v)}\s*</{k}>", txt or "") for k, v in VDJ_OPTIONS.items())
+
+
+def vdj_state():
+    txt = vdj_settings_text()
+    return {"installed": bool(vdj_app()), "started_once": txt is not None, "running": vdj_running(),
+            "configured": vdj_configured(txt), "connected": stats["os2l_connections"] > 0,
+            "pads": all(os.path.isfile(os.path.join(VDJ_HOME, "Pads", p)) for p in VDJ_PADS)}
+
+
+def vdj_setup():
+    """Switch on OS2L and add the Lights pads. VirtualDJ rewrites settings.xml when it quits, so it must be closed."""
+    if vdj_running():
+        raise RuntimeError("Bitte VirtualDJ zuerst beenden")
+    txt = vdj_settings_text()
+    if txt is None:
+        raise RuntimeError("Bitte VirtualDJ einmal öffnen und wieder beenden")
+    if not vdj_configured(txt):
+        import xml.etree.ElementTree as ET
+        new = txt
+        for k, v in VDJ_OPTIONS.items():
+            line = f'<{k} modified="yes">{v}</{k}>'
+            new, n = re.subn(rf"<{k}(?: [^>]*)?(?:/>|>[^<]*</{k}>)", line, new, count=1)
+            if not n:
+                new, n = re.subn(r"([ \t]*)</internet>", lambda m: f"{m[1]}\t{line}\n{m[0]}", new, count=1)
+            if not n:
+                raise RuntimeError("Die VirtualDJ-Einstellungen sehen anders aus als erwartet")
+        ET.fromstring(new.encode())             # never write a file VirtualDJ could not read
+        path = os.path.join(VDJ_HOME, "settings.xml")
+        shutil.copy2(path, path + ".vor-lights")
+        with open(path + ".new", "w", encoding="utf-8", newline="") as fh:
+            fh.write(new)
+        os.replace(path + ".new", path)
+    os.makedirs(os.path.join(VDJ_HOME, "Pads"), exist_ok=True)
+    for p in VDJ_PADS:                          # keep pads the user already has
+        dst = os.path.join(VDJ_HOME, "Pads", p)
+        if not os.path.exists(dst):
+            shutil.copyfile(os.path.join(ROOT, "vdj", p), dst)
+
+
 # ---------------------------------------------------------------- song folder chosen in the app
 def find_library_root(name):
     """The browser only tells us the folder's name; VirtualDJ's database knows the full paths."""
@@ -625,6 +687,8 @@ class Handler(SimpleHTTPRequestHandler):
         if not self.is_local():
             return self.deny()
         # ---- everything below: only this Mac
+        if u.path == "/api/vdj":
+            return self.send_json(vdj_state())
         if u.path == "/api/settings":
             return self.send_json({"user": SETTINGS.get("user", ""), "library": LIBRARY, "share": bool(SETTINGS.get("share_token")),
                                    "share_ok": SETTINGS.get("share_ok", False), "repo": shows_repo()})
@@ -800,6 +864,17 @@ class Handler(SimpleHTTPRequestHandler):
             if st is c.get("s"):
                 phone_send({"evt": "state", "s": st})
             return self.send_json({"ok": True, "phones": len(phones)})
+        if self.path == "/api/vdj/setup":
+            try:
+                vdj_setup()
+                return self.send_json({"ok": True, **vdj_state()})
+            except Exception as e:
+                return self.send_json({"ok": False, "error": str(e)})
+        if self.path == "/api/vdj/open":
+            app = vdj_app()
+            if app:
+                subprocess.run(["open", app])
+            return self.send_json({"ok": bool(app)})
         if self.path == "/api/settings":
             global LIBRARY
             c = self.read_json()

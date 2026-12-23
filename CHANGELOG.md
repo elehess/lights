@@ -1,5 +1,9 @@
 # Was ist neu
 
+## 1.5.0
+- **Einrichtungs-Assistent:** Beim ersten Öffnen führt Lights durch „VirtualDJ verbinden“ und „Songbibliothek wählen“. Die nötigen VirtualDJ-Einstellungen und die Licht-Pads legt es selbst an.
+- Später jederzeit unter **Geräte → Einrichtung**.
+
 ## 1.4.1
 - **Handy springt nicht mehr:** Sind am Mac mehrere Lights-Fenster offen, bleibt das Handy jetzt fest bei einem (das mit den meisten Lichtern, sonst VirtualDJ statt Demo) – kein Hin und Her zwischen „Demo“ und „VirtualDJ“ mehr.
 - **Querformat nutzt den ganzen Bildschirm:** weniger Rand an der Kamera-Seite, alle Farben auf einen Blick.

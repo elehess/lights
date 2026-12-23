@@ -10,6 +10,7 @@ mkdir -p "$DEST/pixel"
 restart=0
 cmp -s server.py "$DEST/server.py" || restart=1
 cp server.py index.html "$DEST/"
+mkdir -p "$DEST/vdj"; cp vdj/*.xml "$DEST/vdj/"
 cp pixel/index.html pixel/lights.html pixel/remote.html pixel/remote-icon.png pixel/app-icon-192.png pixel/app-icon-512.png pixel/lights.webmanifest pixel/sw.js "$DEST/pixel/"
 if [ "$restart" = 1 ]; then
   pid="$(lsof -ti tcp:8080 -sTCP:LISTEN 2>/dev/null || true)"     # the Lights server owns port 8080

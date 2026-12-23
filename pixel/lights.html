@@ -252,6 +252,13 @@
   .devRow .d { width: 8px; height: 8px; border-radius: 50%; background: var(--fill2); }
   .devRow .d.on { background: #30d158; box-shadow: 0 0 8px #30d158; }
   .pairCode { font-size: 44px; font-weight: 700; letter-spacing: .18em; text-align: center; font-variant-numeric: tabular-nums; }
+  .intro { width: 460px; gap: 14px; padding: 24px; }
+  .intro .steps { display: flex; gap: 6px; } .intro .steps i { flex: 1; height: 4px; border-radius: 2px; background: var(--fill2); } .intro .steps i.on { background: var(--accent); }
+  .intro h2 { margin: 0; font-size: 22px; letter-spacing: -.01em; }
+  .intro p { margin: 0; font-size: 14px; line-height: 1.45; color: var(--label2); } .intro p b { color: var(--label); font-weight: 600; }
+  .intro .inSt { display: flex; align-items: center; gap: 10px; padding: 12px 14px; font-size: 14px; min-height: 44px; }
+  .intro .inSt i { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--orange); } .intro .inSt.ok i { background: var(--green); } .intro .inSt.err i { background: var(--red); }
+  .intro .foot { display: flex; justify-content: space-between; gap: 8px; margin-top: 4px; } #inGo { margin-left: auto; } .intro .foot .btn { height: 34px; padding: 0 16px; font-size: 14px; }
   .shareList { overflow: auto; flex: 1; }
   .shareRow { display: grid; grid-template-columns: 1fr 1fr 120px 60px 60px 110px; gap: 10px; align-items: center; padding: 9px 16px; border-bottom: .5px solid var(--sep); }
   .shareRow.head { font-size: 12px; color: var(--label2); font-weight: 600; position: sticky; top: 0; background: var(--bg); }
@@ -424,6 +431,15 @@
     <div style="display:flex;gap:8px;justify-content:center"><button class="btn" id="pairNo">Ablehnen</button><button class="btn pri" id="pairYes">Erlauben</button></div>
   </div>
 </div>
+<div class="scrim" id="intro" hidden>
+  <div class="sheet intro" role="dialog" aria-modal="true" aria-labelledby="inTitle">
+    <div class="steps"><i id="inS1"></i><i id="inS2"></i></div>
+    <h2 id="inTitle"></h2>
+    <p id="inText"></p>
+    <div class="card inSt" id="inSt" aria-live="polite"><i></i><span id="inStT"></span></div>
+    <div class="foot"><button class="btn" id="inSkip"></button><button class="btn pri" id="inGo"></button></div>
+  </div>
+</div>
 <div class="scrim" id="pickSheet" hidden>
   <div class="sheet" style="width:460px">
     <div class="sheetHead"><h2>Geteilte Shows für diesen Song</h2><button class="btn" id="pickClose">Schließen</button></div>
@@ -439,6 +455,7 @@
       <div class="row"><span style="width:110px">Gruppen-Code</span><input class="grow" id="shToken" type="password" placeholder="einmal eintragen" autocomplete="off" style="height:28px;border-radius:7px;border:0;background:var(--fill);padding:0 10px;color:inherit;font:inherit"><button class="btn" id="shSave">Speichern</button></div>
       <div class="sub" id="shStatus" style="font-size:12px;padding:0 0 10px"></div>
     </div></div>
+    <div class="card grp"><div class="row"><span>Einrichtung</span><span class="sub grow" style="font-size:12px">VirtualDJ verbinden, Songbibliothek wählen</span><button class="btn" id="introBtn">Öffnen</button></div></div>
     <div class="card grp"><div class="row"><span>Ambiente in Pausen</span><span class="sub grow" style="font-size:12px">ruhiges Licht, wenn kein Song läuft</span><input type="checkbox" id="ambientChk" style="width:18px;height:18px"></div></div>
     <div class="card grp"><div class="row"><span>Setup</span><div class="segc wide grow" id="setupSeg"><button data-v="small">Klein · 1</button><button data-v="medium">Mittel · 3</button><button data-v="big">Groß · 6</button></div></div></div>
     <div><div class="cap" style="margin:0 0 6px 4px">Lichter · Bluetooth</div><div class="card grp" id="tubes"></div>
@@ -1329,15 +1346,78 @@ $('installPill').onclick = async () => { if (!installEv) return; installEv.promp
 const idb = (mode, fn) => new Promise((res, rej) => { const o = indexedDB.open('lights', 1); o.onupgradeneeded = () => o.result.createObjectStore('kv');
   o.onsuccess = () => { const tx = o.result.transaction('kv', mode), r = fn(tx.objectStore('kv')); tx.oncomplete = () => res(r?.result); tx.onerror = () => rej(tx.error); }; o.onerror = () => rej(o.error); });
 let libHandle = null;
-idb('readonly', st => st.get('libHandle')).then(h => libHandle = h || null).catch(() => {});
-async function pickLibrary() {
-  if (!window.showDirectoryPicker) { toast('Bitte Chrome benutzen'); return; }
-  let h; try { h = await showDirectoryPicker({ id: 'lights-music', mode: 'read', startIn: 'desktop' }); } catch { return; }
+const libHandleReady = idb('readonly', st => st.get('libHandle')).then(h => libHandle = h || null).catch(() => {});
+async function pickLibrary() { const err = await chooseLibrary(); if (err) toast(err); }
+async function chooseLibrary() {                   // '' = done or cancelled, otherwise what went wrong
+  if (!window.showDirectoryPicker) return 'Bitte Chrome benutzen';
+  let h; try { h = await showDirectoryPicker({ id: 'lights-music', mode: 'read', startIn: 'desktop' }); } catch { return ''; }
   const r = await (await fetch('/api/settings', { method: 'POST', body: JSON.stringify({ libraryName: h.name }) })).json();
-  if (!r.ok) { toast(r.error || 'Ordner nicht erkannt'); return; }
+  if (!r.ok) return r.error || 'Ordner nicht erkannt';
   libHandle = h; await idb('readwrite', st => st.put(h, 'libHandle'));
   toast('Songbibliothek: ' + h.name); await loadLibrary(); renderSide(); renderRows();
+  return '';
 }
+
+// =====================================================================
+//  FIRST START · connect VirtualDJ, then choose the song library
+// =====================================================================
+const intro = { step: 1, vdj: null, err: '', busy: false, timer: 0 };
+async function introPoll() {
+  try { intro.vdj = await (await fetch('/api/vdj', { cache: 'no-store' })).json(); } catch { intro.vdj = null; }
+}
+function introView() {                             // what this moment needs: text, status line, main button
+  const v = intro.vdj, ready = v?.configured && v.pads;
+  if (intro.step === 2) {
+    const name = libHandle?.name, n = LIB.songs.length;
+    return { title: 'Songbibliothek wählen', text: 'Wähle den Ordner mit deiner Musik, z. B. „Musike“ auf dem Schreibtisch. Unterordner sind dabei. Fragt Chrome nach dem Zugriff, klick auf <b>Erlauben</b>.',
+      st: name ? 'ok' : '', msg: name ? `${name} · ${n} Songs` : n ? `${n} Songs aus VirtualDJ gefunden. Zum Anhören fehlt noch der Ordner.` : 'Noch kein Ordner gewählt', go: name ? 'Fertig' : 'Ordner wählen', act: name ? 'close' : 'pick' };
+  }
+  const t = { title: 'VirtualDJ verbinden', text: 'Lights holt sich Beat, Songs und Fader aus VirtualDJ. Das richtest du nur einmal ein.' };
+  if (!v) return { ...t, msg: 'Verbinde mit Lights …', go: 'Verbinden', off: true };
+  if (!v.installed) return { ...t, text: 'Lights läuft im Takt von VirtualDJ. Installiere es und öffne es einmal, dann geht es hier weiter.', msg: 'VirtualDJ ist nicht installiert', go: 'Warte auf VirtualDJ', off: true };
+  if (v.connected && ready) return { ...t, text: linkActive() ? 'Beide Decks und die Fader kommen an.' : 'Wähle in VirtualDJ bei den Pads die Seite <b>LIGHTS SETUP</b> und drück <b>LINK AN</b>. Dann kennt Lights beide Decks und die Fader. Das machst du nach jedem Start von VirtualDJ einmal.',
+    st: 'ok', msg: linkActive() ? 'Verbunden · 2 Decks' : 'Verbunden · LINK ist noch aus', go: 'Weiter', act: 'next' };
+  if (!ready && v.running) return { ...t, text: 'Beende VirtualDJ kurz. Es speichert seine Einstellungen erst beim Beenden, deshalb kann Lights sie nur ändern, wenn es zu ist.', msg: 'VirtualDJ ist noch offen', go: 'Einrichten', off: true };
+  if (!v.started_once) return { ...t, text: 'Öffne VirtualDJ einmal und beende es wieder. Danach kann Lights es einrichten.', msg: 'VirtualDJ wurde noch nie geöffnet', go: 'VirtualDJ öffnen', act: 'open' };
+  if (!ready) return { ...t, text: 'Lights schaltet in VirtualDJ die Lichtverbindung ein und legt drei Pad-Seiten an: LIGHTS A, LIGHTS B und LIGHTS SETUP. Deine übrigen Einstellungen bleiben, wie sie sind.', msg: 'Bereit zum Einrichten', go: 'Einrichten', act: 'setup' };
+  if (!v.running) return { ...t, text: 'Alles eingerichtet. Öffne jetzt VirtualDJ, es verbindet sich von selbst.', msg: 'VirtualDJ ist geschlossen', go: 'VirtualDJ öffnen', act: 'open' };
+  return { ...t, text: 'VirtualDJ ist offen und eingerichtet. Spiel einen Song ab. Kommt nach ein paar Sekunden nichts an, starte VirtualDJ neu.', msg: 'Warte auf VirtualDJ …', go: 'Weiter', act: 'next' };
+}
+function introPaint() {
+  const w = introView(), err = intro.err;
+  $('inS1').className = 'on'; $('inS2').className = intro.step === 2 ? 'on' : '';
+  $('inTitle').textContent = w.title; if ($('inText').innerHTML !== w.text) $('inText').innerHTML = w.text;
+  $('inSt').className = 'card inSt ' + (err ? 'err' : w.st || ''); const msg = err || w.msg; if ($('inStT').textContent !== msg) $('inStT').textContent = msg;
+  $('inGo').textContent = intro.busy ? 'Moment …' : w.go; $('inGo').disabled = !!w.off || intro.busy; $('inGo').dataset.act = w.act || '';
+  $('inSkip').textContent = intro.step === 1 ? 'Überspringen' : 'Später'; $('inSkip').hidden = w.act === 'close' || (intro.step === 1 && w.act === 'next');
+}
+async function openIntro(step = 1) {
+  Object.assign(intro, { step, err: '', busy: false }); $('setup').hidden = true; $('intro').hidden = false; introPaint();
+  clearInterval(intro.timer); intro.timer = setInterval(async () => { await introPoll(); introPaint(); }, 1500);
+  await introPoll(); introPaint();
+}
+function closeIntro() { clearInterval(intro.timer); $('intro').hidden = true; localStorage.lightsIntro = '1'; }
+$('inGo').onclick = async () => {
+  const act = $('inGo').dataset.act; intro.err = '';
+  if (act === 'close') return closeIntro();
+  if (act === 'next') { intro.step = 2; return introPaint(); }
+  intro.busy = true; introPaint();
+  try {
+    if (act === 'pick') intro.err = await chooseLibrary();
+    else { const r = await (await fetch('/api/vdj/' + act, { method: 'POST', body: '{}' })).json(); if (!r.ok) intro.err = r.error || 'Hat nicht geklappt'; await introPoll(); }
+  } catch { intro.err = 'Lights antwortet nicht. Bitte Lights neu öffnen.'; }
+  intro.busy = false; introPaint();
+};
+$('inSkip').onclick = () => { intro.err = ''; if (intro.step === 1) { intro.step = 2; introPaint(); } else closeIntro(); };
+$('introBtn').onclick = () => openIntro();
+(async () => {                                     // comes up by itself until it was finished once
+  if (localStorage.lightsIntro) return;
+  await Promise.all([libHandleReady, introPoll()]);
+  const v = intro.vdj; if (!v) return;
+  const vdjDone = v.configured && v.pads;
+  if (vdjDone && libHandle) { localStorage.lightsIntro = '1'; return; }
+  openIntro(vdjDone ? 2 : 1);
+})();
 async function folderFile(path) {                  // File for a song path from the picked folder, or null
   const h = libHandle; if (!h) return null;
   const i = path.indexOf('/' + h.name + '/'); if (i < 0) return null;
