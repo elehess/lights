@@ -2,6 +2,8 @@
 
 Lichtsteuerung für NEEWER-TL-Röhren über Bluetooth, im Takt mit VirtualDJ. Mit Show-Editor, Pads, LINK für beide Decks und Handy-Fernbedienung.
 
+**Neu hier? → [Einrichten Schritt für Schritt](ANLEITUNG.md)**
+
 ## Installieren (Mac)
 
 1. Unter **Releases** (rechts auf dieser Seite) die neueste `Lights-x.y.z.dmg` laden.
@@ -18,6 +20,6 @@ Neue Versionen erscheinen in der App oben als **Update**. Ein Klick zeigt, was n
 
 Am Mac auf das Handy-Symbol oben klicken und den QR-Code mit dem Handy scannen (gleiches WLAN). Am iPhone dann **Teilen → Zum Home-Bildschirm** und von dort verbinden. Der Mac muss die Anfrage erlauben. Bis zu 3 Handys.
 
-## VirtualDJ
+## VirtualDJ und Lichter verbinden
 
-Lights empfängt Beats und Pads per OS2L (Port 8765). Die Taste **H** in VirtualDJ startet LINK für Fader und Deck-Positionen.
+Schritt für Schritt in der **[Anleitung](ANLEITUNG.md)**. Einmal eingerichtet, verbindet sich VirtualDJ von selbst; nur **LINK AN** drückst du nach jedem Start von VirtualDJ einmal.

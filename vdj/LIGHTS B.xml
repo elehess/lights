@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<page name="LIGHTS B">
+	<pad1 name="WAVE">os2l_button "B1"</pad1>
+	<pad2 name="PING-PONG">os2l_button "B2"</pad2>
+	<pad3 name="DJ ONLY">os2l_button "B3"</pad3>
+	<pad4 name="CROWD ONLY">os2l_button "B4"</pad4>
+	<pad5 name="STROBE FARBE">os2l_button "B5"</pad5>
+	<pad6 name="STROBE LOOP">os2l_button "B6"</pad6>
+	<pad7 name="DRIFT">os2l_button "B7"</pad7>
+	<pad8 name="BLINDER">os2l_button "B8"</pad8>
+</page>

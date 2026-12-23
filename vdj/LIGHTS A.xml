@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<page name="LIGHTS A">
+	<pad1 name="STROBE">os2l_button "A1"</pad1>
+	<pad2 name="BLACKOUT">os2l_button "A2"</pad2>
+	<pad3 name="RISE">os2l_button "A3"</pad3>
+	<pad4 name="HIT">os2l_button "A4"</pad4>
+	<pad5 name="FULL">os2l_button "A5"</pad5>
+	<pad6 name="BREATHE">os2l_button "A6"</pad6>
+	<pad7 name="PULSE">os2l_button "A7"</pad7>
+	<pad8 name="CHASE">os2l_button "A8"</pad8>
+</page>
