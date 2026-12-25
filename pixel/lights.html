@@ -746,7 +746,7 @@ function songColor(path) {
 async function loadLibrary() {
   [LIB, SHOWS] = await Promise.all([fetch('/api/library').then(r => r.json()), fetch('/api/shows').then(r => r.json())]);
   byPath = new Map(LIB.songs.map(s => [s.path, s]));
-  const s = LIB.songs.find(usable); if (s && !LIB_READS) LIB_READS = await fetch('/api/audio?p=' + encodeURIComponent(s.path), { headers: { Range: 'bytes=0-1' } }).then(r => r.ok, () => false);
+  LIB_READS = LIB.source === 'folder';          // otherwise macOS locks the folder and only the list from VirtualDJ is there
   firstSong(); renderSide(); renderRows(); resolveLive();
 }
 let LIB_READS = false;                 // Lights reads the songs itself: the browser needs no access to the folder
@@ -1771,7 +1771,7 @@ async function mpLoad(s, play = true) {
   if (!mp.audio) {
     const a = mp.audio = new Audio(); a.preload = 'auto';
     a.onended = () => mpNext(); a.onplay = a.onpause = a.onseeked = e => { if (e.type === 'play') mp.fresh = false; resolveLive(); paintMusic(); postRemote(); };
-    a.onerror = () => { if (a.getAttribute('src') && mp.song) toast('„' + mp.song.title + '“ lässt sich nicht abspielen'); };
+    a.onerror = () => { if (a.getAttribute('src') && mp.song) toast(LIB_READS || mp.url ? '„' + mp.song.title + '“ lässt sich nicht abspielen' : 'macOS sperrt deinen Musikordner. Einmal wählen: Bibliothek → unten links „' + (libHandle ? 'Ordner ändern' : 'Songordner wählen') + '“'); };
   }
   if (mp.url) URL.revokeObjectURL(mp.url); mp.url = file ? URL.createObjectURL(file) : null;
   prevCol = { ...effectiveColor() }; switchAt = now(); liveColor = null; mp.song = s; mp.fresh = !play; songLength(s); mp.audio.src = mp.url || '/api/audio?p=' + encodeURIComponent(s.path);

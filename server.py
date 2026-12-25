@@ -266,7 +266,10 @@ def library():
 def library_from_db(db):
     root = LIBRARY if os.path.isdir(LIBRARY) or any(p.startswith(LIBRARY) for p in db) else os.path.commonpath(list(db)) if db else ""
     songs, counts = [], {}
+    here = os.path.isdir(LIBRARY)
     for full, info in sorted(db.items()):
+        if here and full.startswith(LIBRARY + os.sep) and not os.path.isfile(full):
+            continue                              # VirtualDJ still lists songs that were deleted
         rel = os.path.relpath(full, root) if root and full.startswith(root) else os.path.basename(full)
         folder, fn = os.path.dirname(rel), os.path.basename(full)
         base = os.path.splitext(fn)[0]
@@ -991,6 +994,14 @@ class Handler(SimpleHTTPRequestHandler):
         real = os.path.realpath(p)
         if not real.startswith(LIBRARY + os.sep) or not real.lower().endswith(AUDIO_EXT) or not os.path.isfile(real):
             self.send_response(404); self.end_headers(); return
+        try:
+            fh = open(real, "rb")                          # before the answer: macOS may lock the folder, and then "ok" would be a lie
+        except OSError:
+            self.send_response(403); self.send_header("Content-Length", "0"); self.end_headers(); return
+        with fh:
+            self.send_open_audio(fh, real)
+
+    def send_open_audio(self, fh, real):
         size = os.path.getsize(real)
         start, end = 0, size - 1
         m = re.match(r"bytes=(\d*)-(\d*)", self.headers.get("Range", ""))
@@ -1012,13 +1023,12 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
         self.end_headers()
         try:
-            with open(real, "rb") as fh:
-                fh.seek(start); left = end - start + 1
-                while left > 0:
-                    chunk = fh.read(min(65536, left))
-                    if not chunk:
-                        break
-                    self.wfile.write(chunk); left -= len(chunk)
+            fh.seek(start); left = end - start + 1
+            while left > 0:
+                chunk = fh.read(min(65536, left))
+                if not chunk:
+                    break
+                self.wfile.write(chunk); left -= len(chunk)
         except (BrokenPipeError, ConnectionResetError):
             pass
 
