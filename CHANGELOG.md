@@ -10,6 +10,7 @@
 - **Kaputte Songs finden:** Lights erkennt Dateien ohne Musik. Im Menü jedes Songs: im Finder anzeigen, ersetzen oder in den Papierkorb legen.
 - **Strobe:** 1/8, 1/16 und 1/32 im Beat, dazu ein Auto-Schalter für Tempo und Strobe.
 - **Handy-App, die immer aufgeht:** Am Mac auf das Handy-Symbol, dann „App aufs Handy“. Ohne Mac zeigt sie eine Demo.
+- **Nur noch ein Symbol im Dock:** Beim Öffnen blieb ein zweites Lights-Symbol stehen. Kommst du von einer älteren Version, lade dafür einmal die DMG neu und ersetze Lights in den Programmen.
 - Der Download ist wegen der Szene jetzt rund 50 MB groß.
 
 ## 1.5.0

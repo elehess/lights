@@ -35,6 +35,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleVersion</key><string>$VER</string>
   <key>LSMinimumSystemVersion</key><string>11.0</string>
   <key>NSHighResolutionCapable</key><true/>
+  <key>LSUIElement</key><true/>
   <key>CFBundleURLTypes</key><array><dict><key>CFBundleURLName</key><string>Lights</string><key>CFBundleURLSchemes</key><array><string>lights</string></array></dict></array>
 </dict></plist>
 PLIST
@@ -42,7 +43,8 @@ PLIST
 cat > "$APP/Contents/MacOS/Lights" <<'LAUNCH'
 #!/bin/bash
 # Lights launcher: install/update, start the server, open the window.
-say() { osascript -e "display dialog \"$1\" with title \"Lights\" buttons {\"$2\"} default button 1 with icon note" >/dev/null 2>&1; }
+# LSUIElement keeps it out of the Dock: the window has its own icon, a second one would only sit there.
+say() { osascript -e "activate" -e "display dialog \"$1\" with title \"Lights\" buttons {\"$2\"} default button 1 with icon note" >/dev/null 2>&1; }
 if [ ! -d "/Applications/Google Chrome.app" ] && [ ! -d "$HOME/Applications/Google Chrome.app" ]; then
   say "Lights braucht Google Chrome – nur Chrome kann Bluetooth-Lichter steuern. Die Download-Seite öffnet sich jetzt." "OK"
   open "https://www.google.com/chrome/"; exit 0
