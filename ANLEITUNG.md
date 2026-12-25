@@ -13,25 +13,34 @@ Einmal etwa 10 Minuten. Danach reicht es, Lights und VirtualDJ zu öffnen.
 Beim ersten Öffnen führt Lights dich durch zwei Schritte:
 
 1. **VirtualDJ verbinden.** VirtualDJ kurz beenden, **Einrichten** klicken, dann **VirtualDJ öffnen**. Ab jetzt verbindet es sich von selbst.
-2. **Songbibliothek wählen.** Den Ordner mit deiner Musik auswählen und den Zugriff erlauben.
+2. **Songbibliothek wählen.** Meist findet Lights deine Musik selbst. Sonst den Ordner auswählen und den Zugriff erlauben.
 
-Den Assistenten findest du später unter **Geräte → Einrichtung**.
+Den Assistenten findest du später unter **Einstellungen → Einrichtung**.
 
 **LINK AN musst du nach jedem Start von VirtualDJ einmal drücken.** Du findest es in VirtualDJ bei den Pads auf der Seite **LIGHTS SETUP**. Dann steht oben in Lights „VirtualDJ · 2 Decks“, und Lights kennt beide Decks, die Fader und die Position im Song. Auf den Seiten **LIGHTS A** und **LIGHTS B** liegen die Lichteffekte.
 
 ## 3. Lichter verbinden
 
 1. Lampen einschalten und die NEEWER-App am Handy ganz schließen. Sonst hält sie die Verbindung fest.
-2. In Lights oben rechts auf **Geräte** und das Setup wählen: Klein (1), Mittel (3) oder Groß (6).
-3. Bei jeder Lampe **Verbinden** drücken und sie in der Liste auswählen. Fragt macOS nach Bluetooth für Chrome: erlauben.
+2. In Lights oben rechts auf **Einstellungen** und das Setup wählen: Klein (1), Mittel (3) oder Groß (6).
+3. Bei jeder Lampe **Verbinden** drücken und sie in der Liste auswählen. Der Name fängt mit „NW-“ oder „NEEWER“ an. Sind mehrere gleich, die Lampen nacheinander einschalten.
+4. Fragt macOS nach Bluetooth für Chrome: erlauben. Später geht das unter **Systemeinstellungen → Datenschutz & Sicherheit → Bluetooth**.
 
-**Prüfen:** Neben der Lampe steht „verbunden“ statt „Simulator“.
+**Prüfen:** Neben der Lampe steht „verbunden“ statt „Simulator“. Nach jedem Öffnen von Lights verbindest du die Lampen einmal neu.
+
+### MAC-Adresse
+
+Nur nötig für „Strobe im Licht“ und für Farben, die durch die Röhre wandern. Alles andere geht ohne. Lights trägt sie nach dem Verbinden selbst ein und merkt sie sich.
+
+Bleibt das Feld leer: Lampe verbunden lassen, **⌥** halten, auf das Apple-Menü klicken, dann **Systeminformationen → Bluetooth**. Dort steht sie bei der Lampe als „Adresse“. Am Android-Handy zeigt sie auch die App „nRF Connect“, am iPhone nicht.
+
+> Das Verbinden ist wie der Rest noch nicht mit echten Lampen getestet.
 
 ## Wenn etwas nicht geht
 
 | Problem | Lösung |
 |---|---|
-| Oben steht „Demo“ oder „Frei“ | Läuft ein Song? Sonst **Geräte → Einrichtung** öffnen und VirtualDJ neu starten. |
+| Oben steht „Demo“ oder „Frei“ | Läuft ein Song? Sonst **Einstellungen → Einrichtung** öffnen und VirtualDJ neu starten. |
 | „VirtualDJ“, aber nicht „2 Decks“ | **LINK AN** drücken (Schritt 2). |
 | Lampe taucht nicht in der Liste auf | NEEWER-App schließen, Lampe aus- und einschalten, näher an den Mac. |
 | Song wird nicht erkannt | Den Song einmal in VirtualDJ laden, damit er analysiert wird. |

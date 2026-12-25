@@ -17,7 +17,7 @@ Lights braucht **Google Chrome** (nur Chrome kann Bluetooth-Lichter steuern) und
 
 ## Updates
 
-Neue Versionen erscheinen in der App oben als **Update**. Ein Klick zeigt, was neu ist, und installiert es. Deine Shows liegen in *Dokumente → LIGHTS Shows* und bleiben immer erhalten.
+Neue Versionen erscheinen in der App oben als **Update**. Ein Klick zeigt, was neu ist, und installiert es. Geladen wird nur, was sich geändert hat. Deine Shows liegen in *Dokumente → LIGHTS Shows* und bleiben immer erhalten.
 
 ## Handy als Fernbedienung
 

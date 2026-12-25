@@ -16,9 +16,9 @@ cp pixel/index.html pixel/lights.html pixel/remote.html pixel/remote-icon.png pi
 cp -R pixel/scene "$APP/Contents/Resources/payload/pixel/"                  # textures and models of the "Szene" view
 cp -R vdj "$APP/Contents/Resources/payload/"
 echo "$VER" > "$APP/Contents/Resources/payload/VERSION"
+BUILD="$(date -u +%Y%m%d%H%M)"; echo "$BUILD" > "$APP/Contents/Resources/payload/BUILD"      # tells two builds of the same version apart
 # the same files as an update package for the in-app updater
-rm -f "$OUT/lights-update-$VER.zip"
-(cd "$APP/Contents/Resources/payload" && zip -qr -X "../../../../lights-update-$VER.zip" .)
+python3 build/manifest.py "$APP/Contents/Resources/payload" "$VER" "$BUILD"
 cp build/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 
 cat > "$APP/Contents/Info.plist" <<PLIST
@@ -59,17 +59,18 @@ LOG="$HOME/Library/Logs/Lights.log"
 URL="http://localhost:8080/pixel/lights.html"
 mkdir -p "$HOME_DIR" "$(dirname "$LOG")"
 
-new="$(cat "$PAYLOAD/VERSION")"; old="$(cat "$HOME_DIR/VERSION" 2>/dev/null || echo 0)"
+num() { echo "$(cat "$1/VERSION" 2>/dev/null || echo 0).$(cat "$1/BUILD" 2>/dev/null || echo 0)"; }      # version and build, e.g. 1.6.0.202612260100
+new="$(num "$PAYLOAD")"; old="$(num "$HOME_DIR")"; fresh=0
 newest="$(printf '%s\n%s\n' "$new" "$old" | sort -V | tail -1)"
 if [ ! -f "$HOME_DIR/server.py" ] || { [ "$newest" = "$new" ] && [ "$new" != "$old" ]; }; then
   cp -R "$PAYLOAD/." "$HOME_DIR/"                       # newer app version → install it
-  echo "$(date) installed $new (was $old)" >> "$LOG"
+  echo "$(date) installed $new (was $old)" >> "$LOG"; fresh=1
 fi
 
 up() { curl -s -m 1 http://127.0.0.1:8080/status >/dev/null 2>&1; }
 # an older Lights server still running (e.g. after installing a new DMG) → restart it
 running="$(curl -s -m 1 http://127.0.0.1:8080/status | sed -n 's/.*"version": "\([^"]*\)".*/\1/p')"
-if up && [ "$running" != "$(cat "$HOME_DIR/VERSION")" ]; then
+if up && { [ "$fresh" = 1 ] || [ "$running" != "$(cat "$HOME_DIR/VERSION")" ]; }; then
   pid="$(lsof -ti tcp:8080 -sTCP:LISTEN 2>/dev/null | head -1)"
   if [ -n "$pid" ] && ps -o command= -p "$pid" | grep -q "server.py"; then kill "$pid"; sleep 1; fi
 fi

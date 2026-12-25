@@ -7,7 +7,7 @@ Pixel VJ local server
  - announces itself via Bonjour (_os2l._tcp) so VirtualDJ finds it automatically
 No dependencies, plain Python 3.
 """
-import hmac, json, os, queue, re, secrets, shutil, socket, socketserver, subprocess, sys, tempfile, threading, time, zipfile
+import hashlib, hmac, json, os, queue, re, secrets, shutil, socket, socketserver, subprocess, sys, tempfile, threading, time, zipfile
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
 HTTP_PORT = int(os.environ.get("PORT", 8080))
@@ -484,6 +484,18 @@ def share_publish(req):
     return entry
 
 
+def lamps_in(d):
+    """[{name, mac}] of the connected NEEWER lamps in the output of system_profiler."""
+    out = []
+    for part in d.get("SPBluetoothDataType", []):
+        for entry in part.get("device_connected", []):
+            for name, v in entry.items():
+                mac = str(v.get("device_address", "")).upper().replace("-", ":")
+                if re.match(r"(NW-|NEEWER)", name, re.I) and re.fullmatch(r"([0-9A-F]{2}:){5}[0-9A-F]{2}", mac):
+                    out.append({"name": name, "mac": mac})
+    return out
+
+
 # ---------------------------------------------------------------- version + updates (GitHub releases)
 def app_version():
     try:
@@ -510,6 +522,29 @@ def curl(args, timeout=20):
     return subprocess.run(["curl", "-fsSL", "-m", str(timeout), *args], capture_output=True, check=True).stdout
 
 
+def app_build():
+    """Number of this build (its date). The same version can be published again with small fixes: only this number tells them apart."""
+    try:
+        with open(os.path.join(ROOT, "BUILD")) as fh:
+            return int(fh.read().strip())
+    except (OSError, ValueError):
+        return 0
+
+
+def scene_hash(folder=None):
+    """Fingerprint of the big scene files. While it stays the same, an update leaves them out (build/manifest.py calculates it the same way)."""
+    folder, h = folder or os.path.join(ROOT, "pixel", "scene"), hashlib.sha256()
+    try:
+        for n in sorted(os.listdir(folder)):
+            if n.startswith(".") or n.endswith(".new"):
+                continue
+            with open(os.path.join(folder, n), "rb") as fh:
+                h.update(n.encode() + b"\0" + hashlib.sha256(fh.read()).digest())
+    except OSError:
+        return ""
+    return h.hexdigest()
+
+
 _upd = {"at": 0, "info": None, "busy": False}
 
 
@@ -525,12 +560,21 @@ def check_update(force=False):
             tag = d.get("tag_name", "").lstrip("v")
             asset = next((a for a in d.get("assets", []) if a.get("name") == f"lights-update-{tag}.zip"), None)
             _upd["info"] = {"latest": tag, "notes": d.get("body") or "", "date": d.get("published_at"),
-                            "url": asset and asset["browser_download_url"]}
+                            "url": asset and asset["browser_download_url"], "size": asset and asset.get("size"), "build": 0, "sha": None}
+            # the list next to the packages: build number, checksums and which package is enough
+            ml = next((a for a in d.get("assets", []) if a.get("name") == f"lights-update-{tag}.json"), None)
+            if ml and ml["browser_download_url"].startswith(f"https://github.com/{repo}/releases/download/"):
+                m = json.loads(curl([ml["browser_download_url"]], 10))
+                part = m["small"] if m["scene"] == scene_hash() else m["full"]
+                pk = next((a for a in d["assets"] if a.get("name") == part["name"]), None)
+                if m["version"] == tag and pk:
+                    _upd["info"].update(url=pk["browser_download_url"], size=part["size"], sha=part["sha256"], build=int(m["build"]))
             _upd["at"] = time.time()
         except Exception as e:
             return {**base, "available": False, "error": "offline"}
     i = _upd["info"] or {}
-    return {**base, **i, "available": bool(i.get("url")) and vtuple(i.get("latest")) > vtuple(ver)}
+    new, old = vtuple(i.get("latest")), vtuple(ver)
+    return {**base, **i, "available": bool(i.get("url")) and (new > old or new == old and i.get("build", 0) > app_build())}
 
 
 def install_update():
@@ -545,6 +589,10 @@ def install_update():
     try:
         zpath = os.path.join(tmp, "u.zip")
         curl(["-o", zpath, url], 900)
+        if info.get("sha"):
+            with open(zpath, "rb") as fh:
+                if hashlib.sha256(fh.read()).hexdigest() != info["sha"]:
+                    raise RuntimeError("Download ist unvollständig, bitte nochmal versuchen")
         out = os.path.join(tmp, "x")
         with zipfile.ZipFile(zpath) as z:
             for n in z.namelist():
@@ -558,12 +606,17 @@ def install_update():
             if not os.path.isfile(os.path.join(out, need)):
                 raise RuntimeError("Update ist unvollständig")
         for dp, _, fns in os.walk(out):
-            for fn in fns:
+            for fn in sorted(fns, key=lambda f: f in ("VERSION", "BUILD")):      # the numbers last: a copy that stops half way is offered again
                 src = os.path.join(dp, fn); rel = os.path.relpath(src, out)
                 dst = os.path.join(ROOT, rel)
                 os.makedirs(os.path.dirname(dst), exist_ok=True)
                 shutil.copy2(src, dst + ".new"); os.replace(dst + ".new", dst)
-        print(f"[UPDATE] installed {info['latest']}", flush=True)
+        new_scene, scene = os.path.join(out, "pixel", "scene"), os.path.join(ROOT, "pixel", "scene")
+        if os.path.isdir(new_scene):                  # the package brings the whole scene: files it no longer has would spoil the fingerprint
+            for n in set(os.listdir(scene)) - set(os.listdir(new_scene)):
+                if os.path.isfile(os.path.join(scene, n)):
+                    os.remove(os.path.join(scene, n))
+        print(f"[UPDATE] installed {info['latest']} build {app_build()}", flush=True)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     threading.Timer(0.6, restart).start()
@@ -1039,6 +1092,12 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.send_json({"ok": False, "error": str(e)})
             finally:
                 _upd["busy"] = False
+        if self.path == "/api/lamps":      # lamps connected to this Mac with their Bluetooth address: the browser does not tell it
+            try:
+                d = json.loads(subprocess.run(["/usr/sbin/system_profiler", "-json", "SPBluetoothDataType"], capture_output=True, timeout=15).stdout)
+                return self.send_json({"ok": True, "lamps": lamps_in(d)})
+            except (OSError, ValueError, subprocess.SubprocessError):
+                return self.send_json({"ok": False, "lamps": []})
         if self.path.startswith("/api/song/"):      # touches the user's files: only from the Lights page itself, never from another website
             if self.headers.get("Origin", "") not in (f"http://localhost:{HTTP_PORT}", f"http://127.0.0.1:{HTTP_PORT}"):
                 return self.deny()

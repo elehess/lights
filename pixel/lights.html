@@ -105,6 +105,7 @@
   .badge.show { background: rgba(52,199,89,.16); color: var(--green); }
   .col { display: flex; flex-direction: column; gap: 14px; min-width: 0; min-height: 0; overflow: auto; scrollbar-width: none; }
   .rowT { display: flex; justify-content: space-between; align-items: center; min-height: 28px; padding: 10px 0 8px; font-weight: 600; box-sizing: content-box; }
+  .how { margin: 8px 4px 0; font-size: 13px; line-height: 1.45; color: var(--label2); } .how summary { cursor: pointer; color: var(--accent); font-weight: 500; } .how ol { margin: 8px 0; padding-left: 18px; } .how li + li { margin-top: 4px; } .how p { margin: 6px 0; } .how b { color: var(--label); font-weight: 600; }
   .help p { margin: 0; padding: 9px 0; font-size: 13px; line-height: 1.4; color: var(--label2); } .help p + p { border-top: .5px solid var(--sep); } .help b { color: var(--label); font-weight: 600; margin-right: 4px; }
   .segc.byAuto button.on { background: var(--fill2); box-shadow: none; }
   .rowT .sub { font-size: 12px; font-weight: 400; }
@@ -473,12 +474,26 @@ body:has(#preview:fullscreen)>*{visibility:hidden}#preview:fullscreen{visibility
     <div class="sub" style="font-size:12px">Übernehmen ersetzt deine Show für diesen Song. Rückgängig mit ⌘Z.</div>
   </div>
 </div>
+<div class="scrim" id="askSheet" style="z-index:40" hidden>
+  <div class="sheet" style="width:380px;gap:10px" role="alertdialog" aria-modal="true" aria-labelledby="askT" aria-describedby="askX">
+    <h2 id="askT" style="margin:0;font-size:17px;line-height:1.3;overflow-wrap:anywhere"></h2>
+    <div class="sub" id="askX" style="font-size:13px;line-height:1.45"></div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px"><button class="btn" id="askNo">Abbrechen</button><button class="btn pri" id="askYes"></button></div>
+  </div>
+</div>
 <div class="scrim" id="setup" hidden>
   <div class="sheet">
     <div class="sheetHead"><h2>Einstellungen <span class="sub" id="appVer" style="font-size:12px;font-weight:400;margin-left:6px"></span></h2><button class="btn pri" id="setupDone">Fertig</button></div>
     <div class="card grp"><div class="row"><span>Setup</span><div class="segc wide grow" id="setupSeg"><button data-v="small">Klein · 1</button><button data-v="medium">Mittel · 3</button><button data-v="big">Groß · 6</button></div></div></div>
     <div><div class="cap" style="margin:0 0 6px 4px">Lichter · Bluetooth</div><div class="card grp" id="tubes"></div>
-      <div class="sub" style="font-size:12px;margin:6px 4px 0">Neewer-App am Handy vorher schließen. Die MAC brauchst du nur für „Strobe im Licht“ (am Handy mit „nRF Connect“ ablesen).</div></div>
+      <details class="how"><summary>So verbindest du die Lampen</summary>
+        <ol><li>Lampen einschalten und die NEEWER-App am Handy ganz schließen. Sonst hält sie die Verbindung fest.</li>
+        <li>Oben das Setup wählen, dann bei der ersten Lampe auf <b>Verbinden</b>.</li>
+        <li>In der Liste die Lampe auswählen. Ihr Name fängt mit „NW-“ oder „NEEWER“ an. Sind mehrere gleich, schalte sie nacheinander ein.</li>
+        <li>Fragt macOS nach Bluetooth für Chrome: erlauben. Später geht das unter Systemeinstellungen → Datenschutz &amp; Sicherheit → Bluetooth.</li></ol>
+        <p>Nach jedem Öffnen von Lights verbindest du die Lampen einmal neu.</p>
+        <p><b>MAC-Adresse</b> Brauchst du nur für „Strobe im Licht“ und für Farben, die durch die Röhre wandern. Lights trägt sie nach dem Verbinden selbst ein und merkt sie sich.</p>
+        <p>Bleibt das Feld leer: Lampe verbunden lassen, ⌥ halten und auf das Apple-Menü klicken, dann Systeminformationen → Bluetooth. Dort steht sie als „Adresse“. Am Android-Handy zeigt sie auch „nRF Connect“, am iPhone nicht.</p></details></div>
     <div class="card grp">
       <div class="row"><span>Strobe</span><div class="segc wide grow" id="strobeMode"><button data-v="ble" class="on">Beat-synchron</button><button data-v="fx">Im Licht (schnell)</button></div></div>
       <div class="row"><span>Latenz</span><input class="grow" type="range" id="lat" min="0" max="200" step="5" value="60"><span class="num sub" id="latV" style="width:48px;text-align:right"></span></div>
@@ -563,6 +578,21 @@ const frac = x => x - Math.floor(x);
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const fmtT = s => { s = Math.max(0, s || 0); return Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0'); };
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+// a question in the app's own window: the browser's would say "localhost" and stop the lights until it is answered
+let askEnd = null;
+function ask(title, text, yes, red, no = 'Abbrechen') {
+  askEnd?.(false); const was = document.activeElement;
+  $('askT').textContent = title; $('askX').textContent = text || ''; $('askX').hidden = !text; $('askYes').textContent = yes; $('askNo').textContent = no; $('askYes').style.background = red ? 'var(--red)' : '';
+  $('askSheet').hidden = false; $(red ? 'askNo' : 'askYes').focus();
+  return new Promise(done => { askEnd = v => { askEnd = null; $('askSheet').hidden = true; was?.focus?.(); done(v); }; });
+}
+$('askYes').onclick = () => askEnd?.(true); $('askNo').onclick = () => askEnd?.(false); $('askSheet').onclick = e => { if (e.target === $('askSheet')) askEnd?.(false); };
+addEventListener('keydown', e => {                                      // no key reaches the pads or the editor while it is open
+  if (!askEnd) return; e.stopImmediatePropagation();
+  if (e.key === 'Escape') { e.preventDefault(); askEnd(false); }
+  else if (e.key === 'Tab') { e.preventDefault(); $(document.activeElement === $('askYes') ? 'askNo' : 'askYes').focus(); }
+  else if (e.key !== 'Enter' && e.key !== ' ' || e.repeat) e.preventDefault();
+}, true);
 function toast(msg) { const t = $('toast'); t.textContent = msg; t.style.opacity = 1; clearTimeout(toast.h); toast.h = setTimeout(() => t.style.opacity = 0, 1800); }
 
 // =====================================================================
@@ -715,8 +745,10 @@ function songColor(path) {
 async function loadLibrary() {
   [LIB, SHOWS] = await Promise.all([fetch('/api/library').then(r => r.json()), fetch('/api/shows').then(r => r.json())]);
   byPath = new Map(LIB.songs.map(s => [s.path, s]));
+  const s = LIB.songs.find(usable); if (s && !LIB_READS) LIB_READS = await fetch('/api/audio?p=' + encodeURIComponent(s.path), { headers: { Range: 'bytes=0-1' } }).then(r => r.ok, () => false);
   firstSong(); renderSide(); renderRows(); resolveLive();
 }
+let LIB_READS = false;                 // Lights reads the songs itself: the browser needs no access to the folder
 // nothing has been played yet: show some song of the library, so the waveform is there from the start
 const usable = s => !!s && !s.bad;
 function firstSong() {
@@ -1121,13 +1153,28 @@ function setSetup(v) {
   tubes.forEach(t => { const on = t.in.includes(v); t.row.hidden = !on; if (!on) { t.look = { h: 0, s: 0, v: 0 }; if (t.ble) write(t, NW.hsi(0, 0, 0)); } });
   uploadRig(); refreshRig(); if (ed) { edLayer = v; renderEditorBits(); }
 }
+// the address of each lamp: found on the Mac after connecting, or typed in. It is kept for the next start
+const MACS = (() => { try { return JSON.parse(localStorage.lightsMacs) || {}; } catch { return {}; } })();
+function keepMac(t) { const v = t.row.querySelector('input').value.trim(); if (t.mac) MACS[t.id] = v; else delete MACS[t.id]; localStorage.lightsMacs = JSON.stringify(MACS); }
+const lampsNow = () => fetch('/api/lamps', { method: 'POST', body: '{}' }).then(r => r.json()).then(r => r.lamps || []).catch(() => []);
+async function findMac(t, name) {
+  for (let k = 0; k < 3 && t.ble; k++) {
+    const used = tubes.filter(x => x !== t && x.ble && x.mac).map(x => hexb(x.mac)), l = (await lampsNow()).filter(q => q.name === name && !used.includes(hexb(parseMac(q.mac))));
+    if (t.mac && l.some(q => hexb(parseMac(q.mac)) === hexb(t.mac))) return;                  // the kept one is right
+    if (l.length === 1 && t.ble) { const i = t.row.querySelector('input'); i.value = l[0].mac; i.style.color = ''; t.mac = parseMac(l[0].mac); keepMac(t); log(`${t.name}: MAC ${l[0].mac}`); return; }
+    if (l.length > 1) break;                                                                  // two of the same name: better none than the wrong one
+    await new Promise(r => setTimeout(r, 1500));
+  }
+  if (t.ble && !t.mac) log(`${t.name}: MAC nicht gefunden, bitte eintragen`);
+}
 function buildRigUI() {
   tubes.forEach(t => {
     const row = document.createElement('div'); row.className = 'tube';
     row.innerHTML = `<span class="c"></span><div><b>${t.name}</b> <span class="sub">${t.model}</span> <span class="sub st">· Simulator</span>
-      <input placeholder="MAC (optional)"></div><button class="btn">Verbinden</button>`;
+      <input placeholder="MAC, kommt beim Verbinden von selbst" aria-label="MAC-Adresse"></div><button class="btn">Verbinden</button>`;
     row.querySelector('button').onclick = () => connect(t);
-    row.querySelector('input').onchange = e => { t.mac = parseMac(e.target.value); e.target.style.color = e.target.value && !t.mac ? 'var(--red)' : ''; };
+    const inp = row.querySelector('input'); inp.value = MACS[t.id] || ''; t.mac = parseMac(inp.value);
+    inp.onchange = e => { t.mac = parseMac(e.target.value); e.target.style.color = e.target.value && !t.mac ? 'var(--red)' : ''; keepMac(t); };
     $('tubes').appendChild(row); t.row = row;
   });
 }
@@ -1158,7 +1205,7 @@ async function connect(t) {
         try { const c2 = await (await (await dev.gatt.connect()).getPrimaryService(NW.SERVICE)).getCharacteristic(NW.WRITE); t.ble = { dev, ch: c2 }; t.key = ''; refreshRig(); log(`${t.name}: wieder da`); } catch {}
       }
     });
-    log(`${t.name}: verbunden (${dev.name})`); write(t, NW.power(true)); t.key = ''; refreshRig();
+    log(`${t.name}: verbunden (${dev.name})`); write(t, NW.power(true)); t.key = ''; refreshRig(); findMac(t, dev.name);
   } catch (e) { log(`${t.name}: ${e.message}`); }
 }
 function write(t, bytes) {
@@ -1259,7 +1306,7 @@ function setTab(v) {
   if (v === 'lib' && !LIB.songs.length) loadLibrary();
   requestAnimationFrame(resize);
 }
-document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => setTab(b.dataset.v));
+document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => { const was = view; setTab(b.dataset.v); if (b.dataset.v === 'lib' && was !== 'lib') tellBad(); });
 
 let bank = 0;
 function renderPads() {
@@ -1424,9 +1471,9 @@ async function checkUpdate(force) {
 }
 $('updPill').onclick = () => {
   if (!updInfo?.available) return;
-  $('updTitle').textContent = 'Lights ' + updInfo.latest; $('updCur').textContent = 'Du hast ' + updInfo.version;
+  $('updTitle').textContent = 'Lights ' + updInfo.latest; $('updCur').textContent = updInfo.latest === updInfo.version ? 'Neue Fassung' : 'Du hast ' + updInfo.version;
   $('updNotes').innerHTML = '<h4>Was ist neu</h4>' + (mdLite(updInfo.notes) || '<p class="sub">Keine Beschreibung</p>');
-  $('updMsg').textContent = 'Deine Shows bleiben erhalten. Die App startet danach kurz neu.'; $('updGo').disabled = false; $('updLater').disabled = false;
+  const mb = updInfo.size / 1e6; $('updMsg').textContent = (mb ? `Download: ${mb < 10 ? Math.max(.1, mb).toFixed(1).replace('.', ',') : Math.round(mb)} MB. ` : '') + 'Deine Shows bleiben erhalten. Die App startet danach kurz neu.'; $('updGo').disabled = false; $('updLater').disabled = false;
   $('updSheet').hidden = false;
 };
 $('updLater').onclick = () => $('updSheet').hidden = true;
@@ -1476,8 +1523,8 @@ async function introPoll() {
 function introView() {                             // what this moment needs: text, status line, main button
   const v = intro.vdj, ready = v?.configured && v.pads;
   if (intro.step === 2) {
-    const name = libHandle?.name, n = LIB.songs.length;
-    return { title: 'Songbibliothek wählen', text: 'Wähle den Ordner mit deiner Musik, z. B. „Musike“ auf dem Schreibtisch. Unterordner sind dabei. Fragt Chrome nach dem Zugriff, klick auf <b>Erlauben</b>.',
+    const n = LIB.songs.length, name = libHandle?.name || (LIB_READS && n ? (LIB.root || '').split('/').pop() || 'Musik' : '');
+    return { title: 'Songbibliothek wählen', text: LIB_READS ? 'Lights hat deine Musik gefunden. Einen anderen Ordner wählst du später in der Bibliothek unten links.' : 'Wähle den Ordner mit deiner Musik, z. B. „Musike“ auf dem Schreibtisch. Unterordner sind dabei. Fragt Chrome nach dem Zugriff, klick auf <b>Erlauben</b>.',
       st: name ? 'ok' : '', msg: name ? `${name} · ${n} Songs` : n ? `${n} Songs aus VirtualDJ gefunden. Zum Anhören fehlt noch der Ordner.` : 'Noch kein Ordner gewählt', go: name ? 'Fertig' : 'Ordner wählen', act: name ? 'close' : 'pick' };
   }
   const t = { title: 'VirtualDJ verbinden', text: 'Lights holt sich Beat, Songs und Fader aus VirtualDJ. Das richtest du nur einmal ein.' };
@@ -1524,15 +1571,20 @@ $('introBtn').onclick = () => openIntro();
   if (localStorage.lightsIntro) return;
   await Promise.all([libHandleReady, introPoll()]);
   const v = intro.vdj; if (!v) return;
+  for (let i = 0; i < 20 && !LIB.root; i++) await new Promise(r => setTimeout(r, 200));      // whether Lights reads the songs itself is known once the library is there
+  if (LIB.songs.length && !LIB_READS) await new Promise(r => setTimeout(r, 600));
   const vdjDone = v.configured && v.pads;
-  if (vdjDone && libHandle) { localStorage.lightsIntro = '1'; return; }
+  if (vdjDone && (libHandle || LIB_READS)) { localStorage.lightsIntro = '1'; return; }
   openIntro(vdjDone ? 2 : 1);
 })();
 async function folderFile(path) {                  // File for a song path from the picked folder, or null
   const h = libHandle; if (!h) return null;
   const i = path.indexOf('/' + h.name + '/'); if (i < 0) return null;
   try {
-    if ((await h.queryPermission({ mode: 'read' })) !== 'granted' && (await h.requestPermission({ mode: 'read' })) !== 'granted') return null;
+    if ((await h.queryPermission({ mode: 'read' })) !== 'granted') {      // the browser would ask in the name of "localhost": only when Lights cannot read the file itself
+      const r = await fetch('/api/audio?p=' + encodeURIComponent(path), { headers: { Range: 'bytes=0-1' } }).catch(() => null);
+      if (r?.ok || (await h.requestPermission({ mode: 'read' })) !== 'granted') return null;
+    }
     const parts = path.slice(i + h.name.length + 2).split('/'); let d = h;
     for (const p of parts.slice(0, -1)) d = await d.getDirectoryHandle(p);
     return await (await d.getFileHandle(parts.at(-1))).getFile();
@@ -1589,7 +1641,7 @@ function openPicker() {
     : '<div class="pickRow sub">Für diesen Song hat noch niemand eine Show geteilt.</div>';
   $('pickList').querySelectorAll('[data-i]').forEach(b => b.onclick = async () => {
     const e = SHARES[+b.dataset.i];
-    if (hasShow(showOf(s.path)) && !confirm('Deine Show für diesen Song wird ersetzt. Weiter?')) return;
+    if (hasShow(showOf(s.path)) && !await ask('Deine Show ersetzen?', 'Für diesen Song gibt es schon eine. Mit ⌘Z holst du sie zurück.', 'Ersetzen')) return;
     b.disabled = true; b.textContent = 'Lädt …';
     const r = await (await fetch('/api/share?p=' + encodeURIComponent(e.path))).json().catch(() => ({ ok: false }));
     if (!r.ok || !r.show) { toast(r.error || 'Konnte die Show nicht laden'); b.disabled = false; b.textContent = 'Übernehmen'; return; }
@@ -1643,7 +1695,7 @@ function renderSide() {
     item('@', 'Geteilte Shows', CLOUD_SVG, SHARES.filter(e => e.user !== SETT.user).length) +
     `<div class="cap" style="margin:14px 8px 4px">Ordner</div>` +
     LIB.folders.map(f => item(f.path, f.name.trim(), FOLDER_SVG, f.count, f.depth * 12)).join('') +
-    `<div class="sideFoot"><span>Songordner: <b>${esc((LIB.root || '').split('/').pop() || '–')}</b>${libHandle ? '' : ' · <span title="Zum Anhören im Editor einmal wählen">nicht verknüpft</span>'}</span><button class="btn" id="libPick" style="height:24px;font-size:12px;align-self:flex-start">${libHandle ? 'Ordner ändern' : 'Songordner wählen'}</button></div>`;
+    `<div class="sideFoot"><span>Songordner: <b>${esc((LIB.root || '').split('/').pop() || '–')}</b>${libHandle || LIB_READS ? '' : ' · <span title="Zum Anhören im Editor einmal wählen">nicht verknüpft</span>'}</span><button class="btn" id="libPick" style="height:24px;font-size:12px;align-self:flex-start">${libHandle || LIB_READS ? 'Ordner ändern' : 'Songordner wählen'}</button></div>`;
   $('side').querySelectorAll('.src').forEach(b => b.onclick = () => { folder = b.dataset.f; if (folder === '@') loadShares(true); renderSide(); renderRows(); });
   $('libPick').onclick = pickLibrary;
 }
@@ -1673,6 +1725,12 @@ $('edMore').onclick = e => ed && songMenu(ed.song, e.clientX, e.clientY);
 async function songDo(what, s, body, name) {
   try { return await (await fetch('/api/song/' + what + '?p=' + encodeURIComponent(s.path) + (name ? '&name=' + encodeURIComponent(name) : ''), { method: 'POST', body })).json(); } catch { return { ok: false, error: 'Lights antwortet nicht' }; }
 }
+// opening the library: say once per start that there are broken files, and again when there are more of them
+async function tellBad() {
+  const n = LIB.songs.filter(s => s.bad).length; if (!n || folder === '!' || n <= +(sessionStorage.lightsBad || 0)) return; sessionStorage.lightsBad = n;
+  if (!await ask(n === 1 ? 'Achtung, du hast einen kaputten Song' : `Achtung, du hast ${n} kaputte Songs`, (n === 1 ? 'In der Datei' : 'In den Dateien') + ' steckt keine Musik, meistens war es ein abgebrochener Download.', n === 1 ? 'Kaputten Song anzeigen' : 'Kaputte Songs anzeigen', false, 'Später')) return;
+  folder = '!'; query = ''; if ($('q')) $('q').value = ''; setTab('lib'); renderSide(); renderRows();
+}
 async function reloadSongs() { peaksOf.clear(); await loadLibrary(); if (folder === '!' && !LIB.songs.some(s => s.bad)) { folder = '*'; renderSide(); renderRows(); } mp.q = mp.q.map(s => byPath.get(s.path)).filter(Boolean); mp.list = mp.list.map(s => byPath.get(s.path)).filter(Boolean); if (!$('finder').hidden) { fSide(); fRows(); } }
 function letGo(s) { if (ed?.song.path === s.path) { ed.audio.pause(); ed.audio.src = ''; ed = null; $('editor').hidden = true; } if (mp.song?.path === s.path) { mp.audio.pause(); mp.audio.removeAttribute('src'); mp.song = null; resolveLive(); } }
 function songMenu(s, x, y) {
@@ -1684,7 +1742,7 @@ function songMenu(s, x, y) {
     if (a === 'queue') { mp.q.push(s); if (!$('finder').hidden) fSide(); toast('In der Warteschlange: ' + s.title); mpKey = ''; }
     if (a === 'show') { const r = await songDo('reveal', s); if (!r.ok) toast(r.error); }
     if (a === 'swap') { const f = $('songFile'); f.value = ''; f.onchange = () => f.files[0] && swapSong(s, f.files[0]); f.click(); }
-    if (a === 'del' && confirm(`„${s.title}“ in den Papierkorb legen?` + (hasShow(SHOWS[s.path]) ? '\n\nDie Show dazu bleibt gespeichert.' : ''))) { letGo(s); const r = await songDo('trash', s); toast(r.ok ? 'Liegt im Papierkorb' : r.error); await reloadSongs(); }
+    if (a === 'del' && await ask(`„${s.title}“ in den Papierkorb legen?`, hasShow(SHOWS[s.path]) ? 'Die Show dazu bleibt gespeichert.' : '', 'In den Papierkorb', true)) { letGo(s); const r = await songDo('trash', s); toast(r.ok ? 'Liegt im Papierkorb' : r.error); await reloadSongs(); }
   };
 }
 async function swapSong(s, file) {
@@ -1697,7 +1755,7 @@ addEventListener('pointerdown', e => { if (!$('songMenu').hidden && !e.target.cl
 addEventListener('keydown', e => { if (e.key === 'Escape' && !$('songMenu').hidden) { closeMenu(); e.stopImmediatePropagation(); } }, true);
 $('badCopy').onclick = async () => { const l = LIB.songs.filter(s => s.bad); try { await navigator.clipboard.writeText(l.map(s => (s.artist ? s.artist + ' – ' : '') + s.title + '  (' + s.folder.trim() + ')').join('\n')); toast(l.length + ' Titel kopiert'); } catch { toast('Kopieren hat nicht geklappt'); } };
 $('badTrash').onclick = async () => {
-  const l = LIB.songs.filter(s => s.bad), n = l.length === 1 ? 'Die kaputte Datei' : `Alle ${l.length} kaputten Dateien`; if (!l.length || !confirm(n + ' in den Papierkorb legen?\n\nTipp: Kopiere vorher die Liste, dann weißt du, was du neu laden musst.')) return;
+  const l = LIB.songs.filter(s => s.bad), n = l.length === 1 ? 'Die kaputte Datei' : `Alle ${l.length} kaputten Dateien`; if (!l.length || !await ask(n + ' in den Papierkorb legen?', 'Tipp: Kopiere vorher die Liste, dann weißt du, was du neu laden musst.', 'In den Papierkorb', true)) return;
   let ok = 0, err = ''; for (const s of l) { const r = await songDo('trash', s); if (r.ok) ok++; else err = r.error; }
   await reloadSongs(); toast(err ? ok + ' von ' + l.length + ' verschoben. ' + err : ok + ' im Papierkorb');
 };
@@ -1862,10 +1920,10 @@ function renderEditorBits() {
   renderFxBar();
 }
 $('edGrad').onclick = () => { const sh = getShow(), c = sh.color || songColor(ed.song.path); commit(s => { s.color = { a: c.a, b: c.b != null ? null : (c.a === 3 ? 4 : 3) }; }); };
-$('clearBtn').onclick = () => { if (!ed || !showOf(ed.song.path)) return; if (!confirm(`Show für „${ed.song.title}“ löschen?`)) return; ed.undo.push(JSON.stringify(showOf(ed.song.path))); saveShow(ed.song.path, null); ed.selReg = null; renderEditorBits(); toast('Show gelöscht · ⌘Z stellt sie wieder her'); };
-$('suggestBtn').onclick = () => {
+$('clearBtn').onclick = async () => { if (!ed || !showOf(ed.song.path)) return; const song = ed.song; if (!await ask(`Show für „${song.title}“ löschen?`, 'Mit ⌘Z holst du sie zurück.', 'Löschen', true) || ed?.song !== song) return; ed.undo.push(JSON.stringify(showOf(ed.song.path))); saveShow(ed.song.path, null); ed.selReg = null; renderEditorBits(); toast('Show gelöscht · ⌘Z stellt sie wieder her'); };
+$('suggestBtn').onclick = async () => {
   const s = ed.song, br = s.breaks || [];
-  if (V(getShow()).length && !confirm('Vorschlag zu den vorhandenen Teilen hinzufügen?')) return;
+  if (V(getShow()).length && (!await ask('Vorschlag hinzufügen?', 'Deine vorhandenen Teile bleiben.', 'Hinzufügen') || ed?.song !== s)) return;
   const snap = t => timeAtBeat(s, Math.round(beatAt(s, t))), bars = n => n * 4 * grid(s).spb;
   commit(sh => {
     for (let k = 0; k < br.length; k++) {
@@ -1922,9 +1980,9 @@ function renderFxBar() {
   bar.querySelectorAll('[data-del]').forEach(b => b.onclick = deleteSel);
   bar.querySelectorAll('[data-mark]').forEach(b => b.onclick = e => setMark(b.dataset.mark, e.altKey));
   bar.querySelectorAll('[data-own]').forEach(b => b.onclick = () => commit(sh => { if (b.dataset.own === '1') R(sh); else delete sh[edLayer]; }));
-  bar.querySelectorAll('[data-from]').forEach(b => b.onclick = () => {
-    const sh0 = getShow(), from = b.dataset.from;
-    if (layerOwn(sh0, edLayer) && ownRegs(sh0, edLayer).length && !confirm(`Die eigenen ${SETUPS[edLayer].n}-Teile durch die von ${SETUPS[from].n} ersetzen? (Rückgängig mit ⌘Z)`)) return;
+  bar.querySelectorAll('[data-from]').forEach(b => b.onclick = async () => {
+    const sh0 = getShow(), song = ed.song, from = b.dataset.from;
+    if (layerOwn(sh0, edLayer) && ownRegs(sh0, edLayer).length && (!await ask(`${SETUPS[edLayer].n}-Teile ersetzen?`, `Dafür kommen die von ${SETUPS[from].n}. Mit ⌘Z holst du sie zurück.`, 'Ersetzen') || ed?.song !== song)) return;
     commit(sh => { if (edLayer === 'big') sh.regions = []; else delete sh[edLayer]; sh.from = { ...(sh.from || {}), [edLayer]: from }; });
   });
 }
