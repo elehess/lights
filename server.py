@@ -319,7 +319,8 @@ def save_show(path, show):
 
 # ---------------------------------------------------------------- first-run setup of VirtualDJ
 VDJ_OPTIONS = {"os2l": "yes", "os2lDirectIp": f"127.0.0.1:{OS2L_PORT}"}
-VDJ_PADS = ("LIGHTS A.xml", "LIGHTS B.xml", "LIGHTS SETUP.xml")
+VDJ_PADS = ("LIGHTS EFFEKTE.xml", "LIGHTS LOOKS.xml", "LIGHTS SETUP.xml")
+VDJ_RENAMED = {"LIGHTS A": "LIGHTS EFFEKTE", "LIGHTS B": "LIGHTS LOOKS"}      # names up to 1.6.0
 
 
 def vdj_app():
@@ -346,7 +347,61 @@ def vdj_state():
     txt = vdj_settings_text()
     return {"installed": bool(vdj_app()), "started_once": txt is not None, "running": vdj_running(),
             "configured": vdj_configured(txt), "connected": stats["os2l_connections"] > 0,
-            "pads": all(os.path.isfile(os.path.join(VDJ_HOME, "Pads", p)) for p in VDJ_PADS)}
+            "pads": all(any(os.path.isfile(os.path.join(VDJ_HOME, "Pads", q + ".xml")) for q in [p[:-4]] + [o for o, n in VDJ_RENAMED.items() if n == p[:-4]]) for p in VDJ_PADS)}
+
+
+def vdj_rename_pads():
+    """Pages with an old name get the new one, and the buttons they were put on keep them. True when nothing is left to do.
+    Only while VirtualDJ is closed: it writes settings.xml when it quits."""
+    pads = os.path.join(VDJ_HOME, "Pads")
+    old = [o for o in VDJ_RENAMED if os.path.isfile(os.path.join(pads, o + ".xml"))]
+    if not old:
+        return True
+    if vdj_running():
+        return False
+    import xml.etree.ElementTree as ET
+    maps = os.path.join(VDJ_HOME, "Mappers")
+    for fn in os.listdir(maps) if os.path.isdir(maps) else []:      # somebody calls a page by name in a mapping of his own: leave everything as it is
+        if fn.endswith(".xml"):
+            with open(os.path.join(maps, fn), encoding="utf-8", errors="replace") as fh:
+                txt = fh.read()
+            if any(re.search(rf"{o}(?![A-Za-z])", txt) for o in old):
+                return True
+    for o in old:
+        src, dst = os.path.join(pads, o + ".xml"), os.path.join(pads, VDJ_RENAMED[o] + ".xml")
+        if os.path.exists(dst):
+            continue                            # both are there: none of them is ours to remove
+        with open(src, encoding="utf-8", newline="") as fh:
+            page = fh.read()
+        new = page.replace(f'<page name="{o}"', f'<page name="{VDJ_RENAMED[o]}"', 1)
+        ET.fromstring(new.encode())
+        with open(dst + ".new", "w", encoding="utf-8", newline="") as fh:
+            fh.write(new)
+        os.replace(dst + ".new", dst); os.remove(src)
+    txt = vdj_settings_text()
+    if txt:
+        def names(m):
+            return re.sub(r"LIGHTS [AB](?![A-Za-z])", lambda q: VDJ_RENAMED[q[0]], m[0])
+        new = re.sub(r"<(padsPages\w+)(?: [^>]*)?>[^<]*</\1>", names, txt)
+        if new != txt:
+            ET.fromstring(new.encode())
+            path = os.path.join(VDJ_HOME, "settings.xml")
+            shutil.copy2(path, path + ".vor-umbenennen")
+            with open(path + ".new", "w", encoding="utf-8", newline="") as fh:
+                fh.write(new)
+            os.replace(path + ".new", path)
+    return True
+
+
+def vdj_rename_loop():
+    while True:
+        try:
+            if vdj_rename_pads():
+                return
+        except Exception as e:
+            print(f"[VDJ] pages not renamed: {e}", flush=True)
+            return
+        time.sleep(60)
 
 
 def vdj_setup():
@@ -373,6 +428,7 @@ def vdj_setup():
             fh.write(new)
         os.replace(path + ".new", path)
     os.makedirs(os.path.join(VDJ_HOME, "Pads"), exist_ok=True)
+    vdj_rename_pads()
     for p in VDJ_PADS:                          # keep pads the user already has
         dst = os.path.join(VDJ_HOME, "Pads", p)
         if not os.path.exists(dst):
@@ -461,7 +517,7 @@ def shares_index(force=False):
 def share_publish(req):
     user = (SETTINGS.get("user") or "").strip()
     if not user:
-        raise RuntimeError("Erst deinen Namen eintragen (Geräte → Geteilte Shows)")
+        raise RuntimeError("Erst deinen Namen eintragen (Einstellungen → Geteilte Shows)")
     song, show = req["song"], req["show"]
     slug = re.sub(r"[^a-z0-9]+", "-", f"{song.get('artist', '')} {song.get('title', '')}".lower()).strip("-")[:60] or "song"
     path = f"shows/{re.sub(r'[^A-Za-z0-9]+', '_', user)}/{slug}-{round(song.get('length') or 0)}.json"
@@ -1215,6 +1271,7 @@ def main():
     ThreadingHTTPServer.daemon_threads = True
     # Reachable in the local network for the phone remote; everything except /r and /remote/* answers
     # only to this Mac, and phones need to be accepted in the app first.
+    threading.Thread(target=vdj_rename_loop, daemon=True).start()
     http = ThreadingHTTPServer(("0.0.0.0", HTTP_PORT), Handler)
     print(f"Lights {app_version() or 'dev'}", flush=True)
     print(f"Pixel VJ:  http://localhost:{HTTP_PORT}/pixel/", flush=True)

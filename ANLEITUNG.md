@@ -17,7 +17,23 @@ Beim ersten Öffnen führt Lights dich durch zwei Schritte:
 
 Den Assistenten findest du später unter **Einstellungen → Einrichtung**.
 
-**LINK AN musst du nach jedem Start von VirtualDJ einmal drücken.** Du findest es in VirtualDJ bei den Pads auf der Seite **LIGHTS SETUP**. Dann steht oben in Lights „VirtualDJ · 2 Decks“, und Lights kennt beide Decks, die Fader und die Position im Song. Auf den Seiten **LIGHTS A** und **LIGHTS B** liegen die Lichteffekte.
+**LINK AN musst du nach jedem Start von VirtualDJ einmal drücken.** Du findest es in VirtualDJ bei den Pads auf der Seite **LIGHTS SETUP**. Dann steht oben in Lights „VirtualDJ · 2 Decks“, und Lights kennt beide Decks, die Fader und die Position im Song.
+
+### Lichteffekte auf die Pads legen
+
+Die Seiten legt Lights in VirtualDJ selbst an, du musst nichts programmieren:
+
+- **LIGHTS EFFEKTE** (in Lights „Effekte“): läuft, solange du das Pad hältst.
+- **LIGHTS LOOKS** (in Lights „Looks“): einmal drücken, läuft bis zum nächsten Drop. Nur Strobe Farbe und Blinder musst du halten.
+- **LIGHTS SETUP:** hier liegt **LINK AN**.
+
+Auf die Tasten deines Controllers legst du sie einmal selbst:
+
+1. Am Controller die Taste für den Pad-Modus drücken, die du opfern willst, zum Beispiel **SAMPLER**.
+2. In VirtualDJ über den Pads auf den Namen der Seite klicken und **LIGHTS EFFEKTE** wählen.
+3. Dasselbe mit einer anderen Taste und **LIGHTS LOOKS**.
+
+VirtualDJ merkt sich das. Ohne Controller klickst du die Pads mit der Maus an oder nimmst in Lights die Tasten 1–4 und Q–R.
 
 ## 3. Lichter verbinden
 

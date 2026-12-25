@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<page name="LIGHTS A">
+<page name="LIGHTS EFFEKTE">
 	<pad1 name="STROBE">os2l_button "A1"</pad1>
 	<pad2 name="BLACKOUT">os2l_button "A2"</pad2>
 	<pad3 name="RISE">os2l_button "A3"</pad3>

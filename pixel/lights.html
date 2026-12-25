@@ -378,7 +378,7 @@ body:has(#preview:fullscreen)>*{visibility:hidden}#preview:fullscreen{visibility
     </div>
     <div class="padArea">
       <div class="padsHead">
-        <div class="segc" id="bank"><button data-b="0" class="on" title="Halten, loslassen beendet">Bank A</button><button data-b="1" title="Einmal drücken, läuft bis zum Drop">Bank B · ⇧</button></div>
+        <div class="segc" id="bank"><button data-b="0" class="on" title="Halten, loslassen beendet">Effekte</button><button data-b="1" title="Einmal drücken, läuft bis zum Drop. Tasten mit ⇧">Looks · ⇧</button></div>
       </div>
       <div class="pads" id="pads"></div>
     </div>
@@ -514,8 +514,9 @@ body:has(#preview:fullscreen)>*{visibility:hidden}#preview:fullscreen{visibility
     </div></div>
     <div><div class="cap" style="margin:0 0 6px 4px">Hilfe</div><div class="card grp help">
       <p><b>Musik</b> Aus VirtualDJ oder direkt aus deiner Bibliothek. In der Bibliothek springst du mit einem Klick in die Waveform, die Leertaste hält an.</p>
-      <p><b>Bank A</b> Taste halten. Beim Loslassen läuft das Licht normal weiter. Tasten 1–4 und Q–R.</p>
-      <p><b>Bank B</b> Einmal drücken, läuft bis zum nächsten Drop oder bis du nochmal drückst. Dieselben Tasten mit ⇧.</p>
+      <p><b>Effekte</b> Laufen, solange du drückst. Danach geht das Licht normal weiter. Tasten 1–4 und Q–R, in VirtualDJ die Seite LIGHTS EFFEKTE.</p>
+      <p><b>Looks</b> Einmal drücken, läuft bis zum nächsten Drop oder bis du nochmal drückst. Nur Strobe Farbe und Blinder musst du halten. Dieselben Tasten mit ⇧, in VirtualDJ die Seite LIGHTS LOOKS.</p>
+      <p><b>Pads am Controller</b> Die Seiten legt Lights in VirtualDJ selbst an, du weist sie nur einmal zu: Am Controller die Taste für den Pad-Modus drücken, dann in VirtualDJ über den Pads auf den Namen der Seite klicken und LIGHTS EFFEKTE wählen. Genauso mit LIGHTS LOOKS auf einer anderen Taste.</p>
       <p><b>Farbe</b> Gilt nur für jetzt. Mit „Auto“ kommt die Farbe wieder vom Song.</p>
       <p><b>Strobe</b> 1/16 heißt vier Blitze pro Beat. Schnelles Blitzlicht kann bei manchen Menschen Anfälle auslösen.</p>
       <p><b>Auto</b> Lights wählt Farbe, Tempo und Strobe selbst. Sobald du etwas änderst, geht es aus.</p>
@@ -1091,7 +1092,7 @@ function partName(S) {
 }
 
 // ---- pads (keyboard, mouse, VirtualDJ) ----
-// Bank A is played by holding. The looks of Bank B latch: one press and they stay until the next drop
+// The effects (first group, LIGHTS EFFEKTE) are played by holding. The looks (second group, LIGHTS LOOKS) latch: one press and they stay until the next drop
 // (end of a Rise, the Drop button) or until pressed again – so they can be built live while mixing.
 // A held pad still plays on top of a latched look.
 const LATCH = new Set(['wave', 'alternate', 'djonly', 'frontonly', 'beatstrobe', 'drift']);
@@ -1534,7 +1535,7 @@ function introView() {                             // what this moment needs: te
     st: 'ok', msg: linkActive() ? 'Verbunden · 2 Decks' : 'Verbunden · LINK ist noch aus', go: 'Weiter', act: 'next' };
   if (!ready && v.running) return { ...t, text: 'Beende VirtualDJ kurz. Es speichert seine Einstellungen erst beim Beenden, deshalb kann Lights sie nur ändern, wenn es zu ist.', msg: 'VirtualDJ ist noch offen', go: 'Einrichten', off: true };
   if (!v.started_once) return { ...t, text: 'Öffne VirtualDJ einmal und beende es wieder. Danach kann Lights es einrichten.', msg: 'VirtualDJ wurde noch nie geöffnet', go: 'VirtualDJ öffnen', act: 'open' };
-  if (!ready) return { ...t, text: 'Lights schaltet in VirtualDJ die Lichtverbindung ein und legt drei Pad-Seiten an: LIGHTS A, LIGHTS B und LIGHTS SETUP. Deine übrigen Einstellungen bleiben, wie sie sind.', msg: 'Bereit zum Einrichten', go: 'Einrichten', act: 'setup' };
+  if (!ready) return { ...t, text: 'Lights schaltet in VirtualDJ die Lichtverbindung ein und legt drei Pad-Seiten an: LIGHTS EFFEKTE, LIGHTS LOOKS und LIGHTS SETUP. Deine übrigen Einstellungen bleiben, wie sie sind.', msg: 'Bereit zum Einrichten', go: 'Einrichten', act: 'setup' };
   if (!v.running) return { ...t, text: 'Alles eingerichtet. Öffne jetzt VirtualDJ, es verbindet sich von selbst.', msg: 'VirtualDJ ist geschlossen', go: 'VirtualDJ öffnen', act: 'open' };
   return { ...t, text: 'VirtualDJ ist offen und eingerichtet. Spiel einen Song ab. Kommt nach ein paar Sekunden nichts an, starte VirtualDJ neu.', msg: 'Warte auf VirtualDJ …', go: 'Weiter', act: 'next' };
 }

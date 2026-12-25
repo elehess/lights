@@ -33,6 +33,7 @@
   .field input { flex: 1; background: none; border: 0; color: #fff; font: inherit; font-size: 17px; outline: none; text-align: center; }
   .big { height: 52px; border-radius: 14px; background: var(--accent); color: #fff; font-weight: 600; font-size: 17px; }
   .ghost { height: 44px; border-radius: 12px; background: var(--card2); font-weight: 600; }
+  .demoX { position: fixed; right: max(16px, env(safe-area-inset-right)); top: calc(env(safe-area-inset-top) + 16px); width: 40px; height: 40px; border-radius: 50%; background: #48484a; display: grid; place-items: center; z-index: 5; } .demoX[hidden] { display: none; } .demoX svg { width: 14px; height: 14px; stroke: #fff; stroke-width: 2.2; stroke-linecap: round; }
   .hint { background: var(--card); border-radius: 14px; padding: 14px; text-align: left; font-size: 14px; line-height: 1.45; }
   .code { font-size: 56px; font-weight: 800; letter-spacing: .16em; font-variant-numeric: tabular-nums; color: #fff; }
 
@@ -140,11 +141,12 @@
 
 <!-- connect -->
 <div class="screen" id="pair" hidden>
+  <a class="demoX" id="demoX" aria-label="Schließen und Demo ansehen"><svg viewBox="0 0 14 14"><path d="M1.500 1.500l11 11M12.500 1.500l-11 11"/></svg></a>
   <div class="center">
     <div><span class="logo" style="width:44px;gap:6px"><i style="height:6px"></i><i style="height:6px"></i><i style="height:6px"></i></span></div>
     <h1>Mit Lights verbinden</h1>
     <div class="sub">Dieses Handy steuert dann die Lichter mit. Der Mac muss die Anfrage erlauben.</div>
-    <div class="hint" id="homeHint" hidden><b>Tipp fürs iPhone:</b> Erst unten auf <b>Teilen</b> → <b>Zum Home-Bildschirm</b>. Dann Lights vom Home-Bildschirm öffnen und dort verbinden – so läuft es wie eine eigene App, ohne Browserleiste.</div>
+    <div class="hint" id="homeHint" hidden><b>Als App behalten:</b> <a id="homeGo" style="color:var(--accent)">Startseite öffnen</a>, dort auf <b>Teilen</b> → <b>Zum Home-Bildschirm</b>. Nicht diese Seite hier: Sie bleibt leer, wenn der Mac aus ist.</div>
     <div class="field"><input id="devName" maxlength="24" placeholder="Name dieses Handys"></div>
     <button class="big" id="pairBtn">Verbinden</button>
     <button class="ghost" id="scanBtn" hidden>Anderen Mac scannen</button>
@@ -182,7 +184,7 @@
     </div>
   </div>
   <div class="right">
-    <div class="seg" id="bankSeg"><button data-b="0" class="on">Bank A</button><button data-b="1">Bank B</button></div>
+    <div class="seg" id="bankSeg"><button data-b="0" class="on">Effekte</button><button data-b="1">Looks</button></div>
     <div class="pads" id="pads"></div>
     <div class="act"><button class="drop" id="drop">DROP</button><button class="autoBtn" id="auto">Auto</button></div>
   </div>
@@ -220,7 +222,7 @@ const local = new Set();                       // pads held by this phone right 
 
 // ---------------------------------------------------------------- pairing
 $('devName').value = new URLSearchParams(location.search).get('name') || localStorage.lightsName || (isIOS ? 'iPhone' : /Android/.test(navigator.userAgent) ? 'Android' : 'Handy');
-$('homeHint').hidden = !(isIOS && !standalone && !app) || new URLSearchParams(location.search).has('web'); $('scanBtn').hidden = !app; $('scanBtn').onclick = () => askApp('scan');
+$('homeGo').href = 'https://elehess.github.io/lights/#m=' + location.host; $('demoX').href = $('homeGo').href + '&demo'; $('demoX').hidden = !!app; $('homeHint').hidden = !(isIOS && !standalone && !app) || new URLSearchParams(location.search).has('web'); $('scanBtn').hidden = !app; $('scanBtn').onclick = () => askApp('scan');
 let askedOnce = false;                         // the app has just scanned the code: ask the Mac right away
 let pairing = null;
 $('pairBtn').onclick = async () => {

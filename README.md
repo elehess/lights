@@ -21,7 +21,9 @@ Neue Versionen erscheinen in der App oben als **Update**. Ein Klick zeigt, was n
 
 ## Handy als Fernbedienung
 
-Am Mac auf das Handy-Symbol oben klicken und den QR-Code mit dem Handy scannen (gleiches WLAN). Am iPhone dann **Teilen → Zum Home-Bildschirm** und von dort verbinden. Der Mac muss die Anfrage erlauben. Bis zu 3 Handys.
+Am Mac auf das Handy-Symbol oben klicken und den QR-Code mit dem Handy scannen (gleiches WLAN). Der Mac muss die Anfrage erlauben. Bis zu 3 Handys.
+
+Als App auf dem Handy: am Mac auf **App aufs Handy** umschalten, den Code scannen und die Seite mit **Teilen → Zum Home-Bildschirm** ablegen. Sie öffnet auch ohne Mac. Zum Steuern muss der Mac aufgeklappt und Lights offen sein.
 
 Die Oberfläche ausprobieren, auch ohne Mac und Lampen: **[Demo fürs Handy](https://elehess.github.io/lights/)**
 
