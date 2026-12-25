@@ -8,8 +8,9 @@ cd "$(dirname "$0")/.."
 VER="$1"; GH="${GH:-gh}"
 NOTES="$(awk -v v="## $VER" '$0==v{f=1;next} /^## /{f=0} f' CHANGELOG.md | sed -e '/./,$!d')"
 [ -n "$NOTES" ] || { echo "CHANGELOG.md has no section '## $VER'"; exit 1; }
+python3 build/build_web.py                              # start page of the phone app (docs/, GitHub Pages)
 ./build/build_app.sh "$VER"
-git add -A && git commit -qm "Lights $VER" || true
+git add -A && git commit -qm "Lights $VER" -m "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>" || true
 git tag -f "v$VER" && git push -q origin HEAD && git push -qf origin "v$VER"
 printf '%s\n' "$NOTES" > dist/notes.md
 "$GH" release create "v$VER" --title "Lights $VER" --notes-file dist/notes.md \

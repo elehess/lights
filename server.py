@@ -7,13 +7,15 @@ Pixel VJ local server
  - announces itself via Bonjour (_os2l._tcp) so VirtualDJ finds it automatically
 No dependencies, plain Python 3.
 """
-import hmac, json, os, queue, re, secrets, shutil, socketserver, subprocess, sys, tempfile, threading, time, zipfile
+import hmac, json, os, queue, re, secrets, shutil, socket, socketserver, subprocess, sys, tempfile, threading, time, zipfile
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
 HTTP_PORT = int(os.environ.get("PORT", 8080))
 OS2L_PORT = int(os.environ.get("OS2L_PORT", 8765))
 ROOT = os.path.dirname(os.path.abspath(__file__))
-
+# TEST COPY (test.command): own data folder, only this Mac, listens to the beats of the real Lights next to it.
+# Everything that would reach outside (updates, sharing, VirtualDJ settings) is switched off.
+TEST_DIR = os.environ.get("LIGHTS_TEST_DIR")
 clients, clients_lock = [], threading.Lock()
 stats = {"os2l_connections": 0, "last_event": None}
 import collections
@@ -21,7 +23,7 @@ raw_cmds = collections.deque(maxlen=400)     # last deck messages, for /debug/cm
 VDJ_HOME = os.path.expanduser("~/Library/Application Support/VirtualDJ")
 HISTORY_DIR = os.path.join(VDJ_HOME, "History")
 VDJ_DB = os.path.join(VDJ_HOME, "database.xml")
-SETTINGS_FILE = os.path.expanduser("~/Library/Application Support/Lights/settings.json")
+SETTINGS_FILE = os.path.join(TEST_DIR or os.path.expanduser("~/Library/Application Support/Lights"), "settings.json")
 
 
 def load_settings():
@@ -44,7 +46,7 @@ def save_settings(st):
 SETTINGS = load_settings()
 LIBRARY = os.path.realpath(os.path.expanduser(os.environ.get("LIBRARY") or SETTINGS.get("library") or "~/Desktop/Musike"))
 # Shows live OUTSIDE this app folder so they survive anything that happens to the app.
-SHOWS_DIR = os.path.expanduser("~/Documents/LIGHTS Shows")
+SHOWS_DIR = os.path.join(TEST_DIR, "Shows") if TEST_DIR else os.path.expanduser("~/Documents/LIGHTS Shows")
 SHOWS = os.path.join(SHOWS_DIR, "shows.json")
 AUDIO_EXT = (".mp3", ".wav", ".m4a", ".aif", ".aiff", ".flac", ".ogg")
 history = {"items": [], "file": None, "mtime": None}
@@ -132,6 +134,101 @@ def vdj_db():
     return out
 
 
+_BR = {3: (0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320), 2: (0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160)}
+_SR = {3: (44100, 48000, 32000), 2: (22050, 24000, 16000), 0: (11025, 12000, 8000)}
+_music = {}                                       # path -> (size, mtime, has music); every file is only looked at once
+
+
+def _mp3_frame(b, i):
+    """Length of the MP3 frame that starts at b[i], or 0."""
+    if i + 4 > len(b) or b[i] != 0xFF or b[i + 1] & 0xE0 != 0xE0:
+        return 0
+    ver, lay, br, sr = b[i + 1] >> 3 & 3, b[i + 1] >> 1 & 3, b[i + 2] >> 4, b[i + 2] >> 2 & 3
+    if ver == 1 or lay != 1 or br in (0, 15) or sr == 3:
+        return 0
+    return (144 if ver == 3 else 72) * _BR[3 if ver == 3 else 2][br] * 1000 // _SR[ver][sr] + (b[i + 2] >> 1 & 1)
+
+
+def has_music(path):
+    """False when a file only looks like a song: a failed download with the cover and an error page inside, or nothing at all."""
+    try:
+        st = os.stat(path)
+    except OSError:
+        return False
+    if getattr(st, "st_flags", 0) & 0x40000000:   # lies in iCloud only: do not fetch it just for this
+        return True
+    old = _music.get(path)
+    if old and old[:2] == (st.st_size, st.st_mtime):
+        return old[2]
+    ok = False
+    try:
+        with open(path, "rb") as fh:
+            off = 0
+            while True:                           # tags with title and cover come first
+                fh.seek(off); h = fh.read(10)
+                if h[:3] != b"ID3" or len(h) < 10:
+                    break
+                off += 10 + ((h[6] & 127) << 21 | (h[7] & 127) << 14 | (h[8] & 127) << 7 | h[9] & 127) + (10 if h[5] & 16 else 0)
+            if h[:4] in (b"RIFF", b"FORM", b"fLaC", b"OggS") or h[4:8] == b"ftyp" or h[:2] in (b"\xff\xf1", b"\xff\xf9"):
+                ok = st.st_size - off > 20000
+            else:
+                fh.seek(off); b = fh.read(600000); i = b.find(b"\xff")
+                while i >= 0 and not ok:
+                    n, j = 0, i
+                    while n < 4 and (k := _mp3_frame(b, j)):
+                        n, j = n + 1, j + k
+                    ok = n == 4
+                    i = b.find(b"\xff", i + 1)
+    except OSError:
+        return True                               # not readable is not the same as broken
+    _music[path] = (st.st_size, st.st_mtime, ok)
+    return ok
+
+
+def song_file(p):
+    """A song inside the music folder, or an error the user can read."""
+    real = os.path.realpath(str(p or ""))
+    if not real.startswith(LIBRARY + os.sep) or not real.lower().endswith(AUDIO_EXT) or not os.path.isfile(real):
+        raise RuntimeError("Die Datei gibt es nicht mehr")
+    return real
+
+
+def to_trash(path):
+    """Into the Trash of the Mac, never deleted for good."""
+    if os.path.exists("/usr/bin/trash"):
+        r = subprocess.run(["/usr/bin/trash", path], capture_output=True)
+    else:
+        r = subprocess.run(["osascript", "-e", "on run a", "-e", 'tell application "Finder" to delete (POSIX file (item 1 of a) as alias)', "-e", "end run", path], capture_output=True)
+    if r.returncode or os.path.exists(path):
+        raise RuntimeError("Der Mac hat das nicht erlaubt")
+
+
+def replace_song(path, name, rfile, n):
+    """Puts a new file in the place of a broken one; the old one goes to the Trash."""
+    ext = os.path.splitext(name)[1].lower()
+    if ext not in AUDIO_EXT or not 0 < n < 1_000_000_000:
+        raise RuntimeError("Das ist keine Musikdatei")
+    new = path if path.lower().endswith(ext) else os.path.splitext(path)[0] + ext
+    if new != path and os.path.exists(new):
+        raise RuntimeError("Neben dem Song liegt schon eine Datei mit diesem Namen")
+    tmp = os.path.join(os.path.dirname(path), ".lights-" + secrets.token_hex(4) + ext)
+    try:
+        with open(tmp, "wb") as fh:
+            while n > 0:
+                b = rfile.read(min(n, 1 << 20))
+                if not b:
+                    raise RuntimeError("Die Übertragung ist abgebrochen")
+                fh.write(b); n -= len(b)
+        if not has_music(tmp):
+            raise RuntimeError("In dieser Datei ist auch keine Musik")
+        to_trash(path); os.replace(tmp, new)
+        return new
+    finally:
+        _music.pop(tmp, None)
+        if os.path.exists(tmp):
+            os.remove(tmp)
+
+
 def library():
     """Songs in the music folder, enriched with VirtualDJ's beat grid. If macOS does not let this app
     read the folder (Desktop/Documents need a permission), the VirtualDJ database alone is enough."""
@@ -159,7 +256,7 @@ def library():
             songs.append({"path": full, "folder": folder, "file": fn, "artist": artist, "title": title,
                           "remix": info.get("remix", ""), "bpm": info.get("bpm"), "spb": info.get("spb"),
                           "phase": info.get("phase"), "key": info.get("key", ""), "length": info.get("length"),
-                          "breaks": info.get("breaks", [])})
+                          "breaks": info.get("breaks", []), **({} if has_music(full) else {"bad": True})})
             n += 1
         if folder:
             folders.append({"path": folder, "name": os.path.basename(folder), "depth": folder.count(os.sep), "count": n})
@@ -447,7 +544,7 @@ def install_update():
     tmp = tempfile.mkdtemp(prefix="lights-update-")
     try:
         zpath = os.path.join(tmp, "u.zip")
-        curl(["-o", zpath, url], 120)
+        curl(["-o", zpath, url], 900)
         out = os.path.join(tmp, "x")
         with zipfile.ZipFile(zpath) as z:
             for n in z.namelist():
@@ -484,13 +581,14 @@ BONJOUR = {"p": None}
 
 
 # ---------------------------------------------------------------- phone remote (pairing + live state)
-REMOTE_FILE = os.path.expanduser("~/Library/Application Support/Lights/remote-devices.json")
+REMOTE_FILE = os.path.join(TEST_DIR or os.path.expanduser("~/Library/Application Support/Lights"), "remote-devices.json")
 MAX_PHONES = 3
 remote_lock = threading.Lock()
 pending = {}                         # pairing requests: id -> {secret, code, name, at, state, token}
 phones = []                          # [(device_id, queue)] = open phone connections
 page_state = {}                      # page id -> {at, bt, s}
-REMOTE_ACTIONS = {"press", "release", "drop", "color", "bright", "tempo", "strobe", "auto", "releaseAll"}
+waves = {}          # loudness of the last songs for the phones, handed over by the page
+REMOTE_ACTIONS = {"press", "release", "drop", "color", "bright", "tempo", "strobe", "auto", "releaseAll", "play", "next", "prev"}
 
 
 def load_devices():
@@ -520,6 +618,9 @@ def device_by_token(tok):
         if hmac.compare_digest(d["token"], tok):
             return d
     return None
+
+
+WEB_URL = "https://elehess.github.io/lights/"      # start page of the phone app (docs/), opens without the Mac too
 
 
 def lan_urls():
@@ -612,6 +713,12 @@ class Handler(SimpleHTTPRequestHandler):
     def deny(self):
         self.send_response(403); self.send_header("Content-Length", "0"); self.end_headers()
 
+    def end_headers(self):
+        # pages and scripts are always checked for a newer version, so an update never mixes old and new files
+        if getattr(self, "path", "").split("?")[0].endswith((".html", ".js", ".bin", ".webp", "/", "/r")) and b"cache-control" not in b"".join(getattr(self, "_headers_buffer", [])).lower():
+            self.send_header("Cache-Control", "no-cache")
+        super().end_headers()
+
     def read_json(self):
         n = int(self.headers.get("Content-Length", 0) or 0)
         return json.loads(self.rfile.read(min(n, 200000)) or b"{}")
@@ -655,6 +762,14 @@ class Handler(SimpleHTTPRequestHandler):
                 self.send_header("Content-Length", str(len(body)))
                 self.end_headers(); self.wfile.write(body); return
             return self.send_json({"state": p["state"]})
+        if u.path == "/remote/wave.js":
+            self.path = "/pixel/wave.js"; return super().do_GET()
+        if u.path == "/remote/wave":
+            w = device_by_token(self.cookie_token()) and waves.get(parse_qs(u.query).get("id", [""])[0])
+            if not w:
+                self.send_response(404); self.send_header("Content-Length", "0"); self.end_headers(); return
+            self.send_response(200); self.send_header("Content-Type", "application/octet-stream"); self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(w))); self.end_headers(); self.wfile.write(w); return
         if u.path == "/remote/events":
             d = device_by_token(self.cookie_token())
             if not d:
@@ -690,7 +805,7 @@ class Handler(SimpleHTTPRequestHandler):
         if u.path == "/api/vdj":
             return self.send_json(vdj_state())
         if u.path == "/api/settings":
-            return self.send_json({"user": SETTINGS.get("user", ""), "library": LIBRARY, "share": bool(SETTINGS.get("share_token")),
+            return self.send_json({"test": bool(TEST_DIR), "user": SETTINGS.get("user", ""), "library": LIBRARY, "share": bool(SETTINGS.get("share_token")),
                                    "share_ok": SETTINGS.get("share_ok", False), "repo": shows_repo()})
         if u.path == "/api/shares":
             try:
@@ -710,7 +825,7 @@ class Handler(SimpleHTTPRequestHandler):
         if u.path == "/remote/devices":
             urls = lan_urls()
             return self.send_json({"devices": devices_public(), "max": MAX_PHONES, **urls,
-                                   "qr": qr_svg(urls["host"] or urls["ip"] or "")})
+                                   "qr": qr_svg(urls["host"] or urls["ip"] or ""), "web": (web := WEB_URL + "#m=" + (urls["host"] or urls["ip"] or "").split("//")[-1].split("/")[0]), "webQr": qr_svg(web)})
         if self.path == "/events":
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream")
@@ -782,6 +897,7 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_response(206 if m else 200)
         self.send_header("Content-Type", ctype)
         self.send_header("Accept-Ranges", "bytes")
+        self.send_header("Cache-Control", "no-store")      # Chrome would lock its copy while a second one reads the same song
         self.send_header("Content-Length", str(end - start + 1))
         if m:
             self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
@@ -833,6 +949,8 @@ class Handler(SimpleHTTPRequestHandler):
         if not self.is_local():
             return self.deny()
         # ---- everything below: only this Mac
+        if TEST_DIR and self.path in ("/api/vdj/setup", "/api/share/publish", "/update/install"):
+            return self.send_json({"ok": False, "error": "In der Testversion ausgeschaltet"})
         if self.path == "/remote/approve":
             c = self.read_json(); p = pending.get(c.get("id"))
             if not p or p["state"] != "wait":
@@ -863,7 +981,16 @@ class Handler(SimpleHTTPRequestHandler):
             st = best_page_state()
             if st is c.get("s"):
                 phone_send({"evt": "state", "s": st})
-            return self.send_json({"ok": True, "phones": len(phones)})
+            wid = ((c.get("s") or {}).get("wave") or {}).get("id")
+            return self.send_json({"ok": True, "phones": len(phones), **({"wave": wid in waves} if wid else {})})
+        if self.path.startswith("/remote/wave?id="):
+            wid, n = self.path.split("=", 1)[1], int(self.headers.get("Content-Length", 0) or 0)
+            if not re.fullmatch(r"[a-z0-9]{4,20}", wid) or not 0 < n < 500000:
+                return self.send_json({"ok": False}, 400)
+            waves[wid] = self.rfile.read(n)
+            while len(waves) > 8:
+                waves.pop(next(iter(waves)), None)
+            return self.send_json({"ok": True})
         if self.path == "/api/vdj/setup":
             try:
                 vdj_setup()
@@ -912,6 +1039,24 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.send_json({"ok": False, "error": str(e)})
             finally:
                 _upd["busy"] = False
+        if self.path.startswith("/api/song/"):      # touches the user's files: only from the Lights page itself, never from another website
+            if self.headers.get("Origin", "") not in (f"http://localhost:{HTTP_PORT}", f"http://127.0.0.1:{HTTP_PORT}"):
+                return self.deny()
+            from urllib.parse import urlparse, parse_qs
+            u, q = urlparse(self.path), parse_qs(urlparse(self.path).query)
+            try:
+                path = song_file(q.get("p", [""])[0])
+                if u.path == "/api/song/reveal":
+                    subprocess.run(["open", "-R", path], check=True)
+                elif u.path == "/api/song/trash":
+                    to_trash(path)
+                elif u.path == "/api/song/replace":
+                    path = replace_song(path, q.get("name", [""])[0], self.rfile, int(self.headers.get("Content-Length", 0) or 0))
+                else:
+                    raise RuntimeError("Unbekannt")
+                return self.send_json({"ok": True, "path": path})
+            except Exception as e:
+                return self.send_json({"ok": False, "error": str(e) if isinstance(e, RuntimeError) else "Hat nicht geklappt"})
         if self.path == "/api/show":
             try:
                 req = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0) or 0)))
@@ -963,7 +1108,36 @@ class OS2LHandler(socketserver.BaseRequestHandler):
             print("[OS2L] disconnected", flush=True)
 
 
+def follow_main():
+    """Test copy: pass on beats, decks and buttons that the real Lights receives from VirtualDJ."""
+    import urllib.request
+    while True:
+        try:
+            with urllib.request.urlopen("http://127.0.0.1:8080/events", timeout=30) as r:
+                for ln in r:
+                    if ln.startswith(b"data: "):
+                        try:
+                            obj = json.loads(ln[6:])
+                        except ValueError:
+                            continue
+                        if obj.get("evt") in ("beat", "cmd", "btn"):
+                            broadcast(obj)
+        except OSError:
+            pass
+        time.sleep(3)
+
+
 def main():
+    if TEST_DIR:
+        threading.Thread(target=watch_history, daemon=True).start()
+        threading.Thread(target=follow_main, daemon=True).start()
+        ThreadingHTTPServer.daemon_threads = True
+        print(f"Lights TEST:  http://localhost:{HTTP_PORT}/pixel/lights.html", flush=True)
+        try:
+            ThreadingHTTPServer(("127.0.0.1", HTTP_PORT), Handler).serve_forever()
+        except KeyboardInterrupt:
+            pass
+        return
     socketserver.ThreadingTCPServer.allow_reuse_address = True
     os2l = socketserver.ThreadingTCPServer(("0.0.0.0", OS2L_PORT), OS2LHandler)
     os2l.daemon_threads = True

@@ -1,5 +1,17 @@
 # Was ist neu
 
+## 1.6.0
+**Achtung: Lights wurde noch nicht an echten Lichtern getestet, bisher nur in der Vorschau.** Der Test wird Anfang 2027 nachgereicht.
+
+- **Neue Oberfläche:** ruhiger, aufgeräumter und mit weniger Text. Erklärungen stehen jetzt in den Einstellungen unter Hilfe.
+- **Szene:** Die Vorschau zeigt deine Lichter in einem 3D-Wald. Sie ist von Anfang an eingeschaltet und lässt sich abschalten.
+- **Waveform live:** Der laufende Song mit allen Teilen deiner Show, am Mac und am Handy.
+- **Musik aus deiner Bibliothek:** Links unter Musik umschalten, Song auswählen, abspielen. Die Lichter laufen mit, auch ohne VirtualDJ.
+- **Kaputte Songs finden:** Lights erkennt Dateien ohne Musik. Im Menü jedes Songs: im Finder anzeigen, ersetzen oder in den Papierkorb legen.
+- **Strobe:** 1/8, 1/16 und 1/32 im Beat, dazu ein Auto-Schalter für Tempo und Strobe.
+- **Handy-App, die immer aufgeht:** Am Mac auf das Handy-Symbol, dann „App aufs Handy“. Ohne Mac zeigt sie eine Demo.
+- Der Download ist wegen der Szene jetzt rund 50 MB groß.
+
 ## 1.5.0
 - **Einrichtungs-Assistent:** Beim ersten Öffnen führt Lights durch „VirtualDJ verbinden“ und „Songbibliothek wählen“. Die nötigen VirtualDJ-Einstellungen und die Licht-Pads legt es selbst an.
 - Später jederzeit unter **Geräte → Einrichtung**.

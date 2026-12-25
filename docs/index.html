@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Lights">
+<meta name="theme-color" content="#1c1c1e">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="icon" href="icon.png">
+<link rel="manifest" href="manifest.json">
+<meta name="description" content="Lights: Fernbedienung für dein Licht, mit Demo.">
+<title>Lights</title>
+<style>
+  :root { --g: 64,191,255; --glow: rgb(var(--g)); --bg: #1c1c1e; --card: #2c2c2e; --card2: #2c2c2e; --accent: #0a84ff; --line: rgba(255,255,255,.08); --sub: rgba(235,235,245,.6); }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: #fff; font: 15px/1.3 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; overscroll-behavior: none; }
+  body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  button { font: inherit; color: inherit; border: 0; background: none; padding: 0; cursor: pointer; }
+  .screen { position: fixed; inset: 0; padding: max(14px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); display: flex; flex-direction: column; gap: 12px; }
+  .screen[hidden] { display: none; }
+  .sub { color: var(--sub); }
+  .logo { display: inline-flex; flex-direction: column; gap: 3px; width: 20px; }
+  .logo i { height: 3px; border-radius: 2px; background: #40bfff; }
+  .logo i:nth-child(2) { opacity: .7 } .logo i:nth-child(3) { opacity: .45 }
+
+  /* connect */
+  .center { margin: auto; width: min(360px, 100%); display: flex; flex-direction: column; gap: 14px; text-align: center; }
+  .center h1 { font-size: 24px; margin: 6px 0 0; }
+  .field { background: var(--card2); border-radius: 12px; padding: 0 14px; height: 48px; display: flex; align-items: center; }
+  .field input { flex: 1; background: none; border: 0; color: #fff; font: inherit; font-size: 17px; outline: none; text-align: center; }
+  .big { height: 52px; border-radius: 14px; background: var(--accent); color: #fff; font-weight: 600; font-size: 17px; }
+  .ghost { height: 44px; border-radius: 12px; background: var(--card2); font-weight: 600; }
+  .hint { background: var(--card); border-radius: 14px; padding: 14px; text-align: left; font-size: 14px; line-height: 1.45; }
+  .code { font-size: 56px; font-weight: 800; letter-spacing: .16em; font-variant-numeric: tabular-nums; color: #fff; }
+
+  /* control */
+  /* portrait: one column that may scroll – nothing gets squeezed on top of each other */
+  #ctl { gap: 10px; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+  #ctl > *, .left > *, .right > * { flex-shrink: 0; }
+  .left, .right { display: contents; }
+  .now { order: 1 } .warn { order: 2 } #bankSeg { order: 3 } .pads { order: 4; } .act { order: 5 } .more { order: 6; padding-bottom: 6px; }
+  .top { display: flex; align-items: center; gap: 10px; min-height: 28px; }
+  .top b { font-size: 17px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #ff453a; }
+  .dot.ok { background: #30d158; }
+  .beats { display: flex; gap: 4px; margin-left: auto; }
+  .beats i { width: 7px; height: 7px; border-radius: 50%; background: #48484a; }
+  .beats i.on { background: #fff; }
+  .bpm { font-variant-numeric: tabular-nums; font-weight: 700; }
+  .now { position: relative; border-radius: 18px; padding: 14px 16px; overflow: hidden; background: var(--card); }
+  .now .part { font-size: 28px; font-weight: 700; letter-spacing: -.02em; line-height: 1.1; }
+  .now .part::before { content: ""; display: inline-block; width: 14px; height: 14px; border-radius: 50%; background: var(--glow); margin-right: 9px; vertical-align: 2px; }
+  .now .note { font-size: 13px; font-weight: 600; color: var(--sub); margin-left: 6px; letter-spacing: 0; }
+  .now .part { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; height: 1.1em; }
+  .now .note { white-space: nowrap; }
+  .line { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+  .line > :first-child { min-width: 0; }
+  .now .cnt, #next { flex: none; white-space: nowrap; font-size: 13px; }
+  .now .cnt b { line-height: 1; }
+  .top #src { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1; }
+  .now .song { min-height: 1.3em; margin-top: 4px; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mp { display: flex; justify-content: center; gap: 28px; margin: 4px 0 -8px; } .mp[hidden] { display: none; } .mp button { width: 44px; height: 44px; display: grid; place-items: center; } .mp svg { width: 24px; height: 24px; fill: currentColor; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
+  #wave { display: block; width: 100%; height: 74px; margin-top: 10px; }
+  .now .cnt b { font-size: 22px; font-variant-numeric: tabular-nums; margin-right: 4px; }
+  .warn { background: #3a1d1d; color: #ffb4ab; border-radius: 12px; padding: 10px 12px; font-size: 13px; }
+  .warn[hidden] { display: none; }
+  .seg { display: flex; background: var(--card2); border-radius: 10px; padding: 2px; }
+  .seg button { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; height: 32px; border-radius: 8px; font-weight: 600; font-size: 14px; color: var(--sub); }
+  .seg button.on { background: #636366; color: #fff; }
+  .seg button.dotb::after { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); margin-left: 6px; vertical-align: 2px; }
+  .pads { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 58px; gap: 8px; touch-action: none; }
+  .pad { position: relative; border-radius: 14px; background: var(--card2); padding: 9px 12px; text-align: left; display: flex; flex-direction: column; justify-content: space-between; min-height: 0; min-width: 0; touch-action: none; transition: background .08s, box-shadow .08s, transform .06s; }
+  .pad .t { font-weight: 700; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 12px; }
+  .pad .d { font-size: 11.5px; color: var(--sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pad.on { background: #fff; color: #000; }
+  .pad.on .d { color: inherit; opacity: .7; }
+  .pad.down { transform: scale(.97); }
+  .pad.latch::after { content: ""; position: absolute; right: 11px; top: 11px; width: 7px; height: 7px; border-radius: 50%; border: 1.5px solid currentColor; opacity: .4; }
+  .pad.latch.on::after { background: currentColor; opacity: .9; }
+  .pad.danger:not(.on) .t { color: #ff9f8f; }
+  .act { display: grid; grid-template-columns: 2fr 1fr; gap: 8px; }
+  .drop { height: 56px; border-radius: 14px; background: var(--accent); color: #fff; font-weight: 700; font-size: 18px; }
+  .drop.down { transform: scale(.98); background: #fff; color: #000; }
+  .autoBtn { height: 56px; border-radius: 14px; background: var(--card2); font-weight: 700; }
+  .autoBtn:disabled { opacity: .35; }
+  .colors { display: flex; gap: 8px; overflow-x: auto; padding: 4px; margin: 0 -4px; scrollbar-width: none; }
+  .colors::-webkit-scrollbar { display: none; }
+  .cd { flex: 0 0 34px; height: 34px; border-radius: 50%; box-shadow: inset 0 0 0 .5px rgba(255,255,255,.2); }
+  .cd.on { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px #fff; }
+  .cd.ca { flex-basis: auto; padding: 0 14px; border-radius: 17px; background: var(--card2); box-shadow: none; font-size: 14px; font-weight: 600; }
+  .cd.ca.on { background: #fff; color: #000; box-shadow: none; }
+  .ctlRow { display: flex; align-items: center; gap: 10px; font-size: 13px; }
+  .ctlRow > span:first-child { width: 72px; color: var(--sub); }
+  .ctlRow .seg { flex: 1; }
+  input[type=range] { -webkit-appearance: none; appearance: none; flex: 1; height: 32px; background: transparent; margin: 0; }
+  input[type=range]::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--accent) var(--p, 50%), #48484a var(--p, 50%)); }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 26px; height: 26px; border-radius: 50%; background: #fff; margin-top: -10px; box-shadow: 0 1px 6px rgba(0,0,0,.4); }
+  .more { display: flex; flex-direction: column; gap: 10px; }
+
+  /* landscape: like a controller – info left, pads right */
+  @media (orientation: landscape) and (max-height: 600px) {
+    #ctl { display: grid; grid-template-columns: minmax(190px, 34%) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); column-gap: 12px; row-gap: 8px; overflow: hidden; }
+    .top { grid-column: 1 / -1; }
+    .left { grid-row: 2; display: flex; flex-direction: column; gap: 10px; min-height: 0; min-width: 0; overflow-y: auto; }
+    .right { grid-column: 2; grid-row: 2; display: flex; flex-direction: column; gap: 8px; min-height: 0; min-width: 0; }
+    .pads { grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); flex: 1 1 0; min-height: 0; }
+    .pad .d { font-size: 11px; }
+    .now { padding: 10px 12px; }
+    #wave { height: 60px; margin-top: 6px; }
+    .now .cnt { white-space: nowrap; } #next { display: none; }
+    .now .part { font-size: 26px; }
+    .act { grid-template-columns: 3fr 1fr; }
+    .drop, .autoBtn { height: 44px; }
+    /* the notch only sits in the middle of the long edge – use most of that strip */
+    #ctl.screen { padding-left: max(10px, calc(env(safe-area-inset-left) - 26px)); padding-right: max(10px, calc(env(safe-area-inset-right) - 26px)); padding-top: 8px; padding-bottom: max(8px, calc(env(safe-area-inset-bottom) - 10px)); }
+    #ctl { grid-template-columns: minmax(220px, 38%) minmax(0, 1fr); }
+    .colors { flex-wrap: wrap; overflow: visible; gap: 7px; }
+    .cd { flex: 0 0 32px; height: 32px; }
+    .cd.ca { flex: 0 0 auto; }
+  }
+
+  /* start page: not connected */
+  .dot.ok { background: #ff9f0a; }
+  #src { background: var(--card2); color: #fff; border-radius: 14px; padding: 5px 11px; flex: 0 1 auto !important; font-weight: 600; }
+  #conn { margin-right: -4px; }
+  .cover { position: fixed; inset: 0; z-index: 20; background: rgba(0,0,0,.55); display: flex; align-items: flex-end; justify-content: center; padding: 12px 12px max(12px, env(safe-area-inset-bottom)); } .cover[hidden] { display: none; }
+  .win { position: relative; width: min(420px, 100%); max-height: 100%; overflow-y: auto; background: #2c2c2e; border-radius: 26px; padding: 24px 20px 20px; display: flex; flex-direction: column; gap: 16px; }
+  .win h1 { margin: 0; font-size: 22px; padding-right: 40px; } .win p { margin: -8px 0 0; color: var(--sub); }
+  .win .x { position: absolute; right: 14px; top: 14px; width: 36px; height: 36px; border-radius: 50%; background: #48484a; display: grid; place-items: center; } .win .x svg { width: 14px; height: 14px; stroke: #fff; stroke-width: 2.2; stroke-linecap: round; }
+  .win ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; } .win li { display: flex; gap: 12px; line-height: 1.4; } .win li i { flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--accent); font: 600 13px/24px -apple-system, system-ui, sans-serif; text-align: center; }
+  .win .link { color: #4ba3ff; height: 32px; } .win .field { background: #1c1c1e; } .win .field input { text-align: left; -webkit-user-select: text; user-select: text; } .win .err { color: #ff9f8f; font-size: 13px; margin: -6px 0 0; } .win .tip { font-size: 13px; color: var(--sub); border-top: .5px solid var(--line); padding-top: 14px; }
+  .win [hidden] { display: none; }
+  @media (orientation: landscape) and (max-height: 600px) { .cover { align-items: center; } .win { padding: 18px; gap: 12px; } }
+</style>
+</head>
+<body>
+
+<!-- connect -->
+<div class="screen" id="pair" hidden>
+  <div class="center">
+    <div><span class="logo" style="width:44px;gap:6px"><i style="height:6px"></i><i style="height:6px"></i><i style="height:6px"></i></span></div>
+    <h1>Mit Lights verbinden</h1>
+    <div class="sub">Dieses Handy steuert dann die Lichter mit. Der Mac muss die Anfrage erlauben.</div>
+    <div class="hint" id="homeHint" hidden><b>Tipp fürs iPhone:</b> Erst unten auf <b>Teilen</b> → <b>Zum Home-Bildschirm</b>. Dann Lights vom Home-Bildschirm öffnen und dort verbinden – so läuft es wie eine eigene App, ohne Browserleiste.</div>
+    <div class="field"><input id="devName" maxlength="24" placeholder="Name dieses Handys"></div>
+    <button class="big" id="pairBtn">Verbinden</button>
+    <button class="ghost" id="scanBtn" hidden>Anderen Mac scannen</button>
+    <div class="sub" id="pairErr" style="font-size:13px"></div>
+  </div>
+</div>
+
+<!-- waiting for the Mac -->
+<div class="screen" id="wait" hidden>
+  <div class="center">
+    <div class="sub">Am Mac erlauben</div>
+    <div class="code" id="waitCode">0000</div>
+    <div class="sub">Auf dem Mac erscheint gerade dieselbe Zahl. Dort auf <b style="color:#fff">Erlauben</b> tippen.</div>
+    <button class="ghost" id="waitCancel">Abbrechen</button>
+  </div>
+</div>
+
+<!-- control -->
+<div class="screen" id="ctl" hidden>
+  <div class="top"><span class="logo"><i></i><i></i><i></i></span><b>Lights</b><span class="dot" id="conn"></span><span class="sub" id="src" style="font-size:12px"></span>
+    <span class="beats" id="beats"><i></i><i></i><i></i><i></i></span><span class="bpm" id="bpm">–</span></div>
+  <div class="left">
+    <div class="now">
+      <div class="line"><div class="part"><span id="part">…</span><span class="note" id="note"></span></div><span class="cnt" id="cnt"></span></div>
+      <div class="line"><div class="song" id="song"></div><span class="sub" id="next"></span></div>
+      <canvas id="wave"></canvas>
+      <div class="mp" id="mp" hidden><button data-a="prev" aria-label="Zurück"><svg viewBox="0 0 20 20"><path d="M5 4.500v11M15.500 4.800v10.400L7.500 10z"/></svg></button><button data-a="play" id="mpPlay" aria-label="Abspielen"></button><button data-a="next" aria-label="Nächster Song"><svg viewBox="0 0 20 20"><path d="M15 4.500v11M4.500 4.800v10.400L12.500 10z"/></svg></button></div>
+    </div>
+    <div class="warn" id="warn" hidden></div>
+    <div class="more">
+      <div class="colors" id="colors"></div>
+      <div class="ctlRow"><span>Helligkeit</span><input type="range" id="bright" min="0" max="1" step="0.01"></div>
+      <div class="ctlRow"><span>Tempo</span><div class="seg" id="tempo"><button data-v="0.5">½×</button><button data-v="1">1×</button><button data-v="2">2×</button></div></div>
+      <div class="ctlRow"><span>Strobe</span><div class="seg" id="strobe"><button data-v="2">1/8</button><button data-v="4">1/16</button><button data-v="8">1/32</button></div></div>
+    </div>
+  </div>
+  <div class="right">
+    <div class="seg" id="bankSeg"><button data-b="0" class="on">Bank A</button><button data-b="1">Bank B</button></div>
+    <div class="pads" id="pads"></div>
+    <div class="act"><button class="drop" id="drop">DROP</button><button class="autoBtn" id="auto">Auto</button></div>
+  </div>
+</div>
+
+<!-- start page: how to connect -->
+<div class="cover" id="cover" hidden>
+  <div class="win" role="dialog" aria-modal="true" aria-labelledby="cTitle">
+    <button class="x" id="cX" aria-label="Schließen"><svg viewBox="0 0 14 14"><path d="M1.500 1.500l11 11M12.500 1.500l-11 11"/></svg></button>
+    <h1 id="cTitle"></h1><p id="cText"></p>
+    <ol id="cSteps">
+      <li><i>1</i><span>Öffne Lights auf dem Mac. Handy und Mac müssen im selben WLAN oder Hotspot sein.</span></li>
+      <li><i>2</i><span>Klicke dort oben rechts auf das Handy-Symbol.</span></li>
+      <li><i>3</i><span>Scanne den Code mit der Kamera und erlaube das Handy am Mac.</span></li>
+    </ol>
+    <div id="cForm" hidden><div class="field"><input id="cAddr" placeholder="z. B. MacBook-Pro.local:8080" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="url"></div></div>
+    <div class="err" id="cErr" hidden></div>
+    <button class="big" id="cGo" hidden>Verbinden</button>
+    <button class="link" id="cMan"></button>
+    <div class="tip" id="cTip" hidden><b style="color:#fff">Als App behalten:</b> unten auf <b>Teilen</b>, dann <b>Zum Home-Bildschirm</b>.</div>
+  </div>
+</div>
+<script src="wave.js"></script>
+<script src="demo.js"></script>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const show = id => ['pair', 'wait', 'ctl'].forEach(s => $(s).hidden = s !== id);
+const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+// inside the Lights iPhone app: it scans the code, gives this page its name and does the ticking in the hand
+const app = window.webkit?.messageHandlers?.lights, askApp = (a, v) => app.postMessage({ a, v }), buzz = ms => app ? askApp('haptic', ms) : navigator.vibrate?.(ms);
+const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+let S = null, rxAt = 0, es = null, bank = 0, touching = {}, brightDrag = false;
+const local = new Set();                       // pads held by this phone right now
+
+// ---------------------------------------------------------------- pairing
+$('devName').value = new URLSearchParams(location.search).get('name') || localStorage.lightsName || (isIOS ? 'iPhone' : /Android/.test(navigator.userAgent) ? 'Android' : 'Handy');
+$('homeHint').hidden = !(isIOS && !standalone && !app) || new URLSearchParams(location.search).has('web'); $('scanBtn').hidden = !app; $('scanBtn').onclick = () => askApp('scan');
+let askedOnce = false;                         // the app has just scanned the code: ask the Mac right away
+let pairing = null;
+$('pairBtn').onclick = async () => {
+  const name = $('devName').value.trim() || 'Handy'; localStorage.lightsName = name;
+  $('pairErr').textContent = '';
+  try {
+    const r = await (await fetch('/remote/pair', { method: 'POST', body: JSON.stringify({ name }) })).json();
+    if (!r.ok) { $('pairErr').textContent = r.error === 'busy' ? 'Gerade zu viele Anfragen – gleich nochmal.' : 'Hat nicht geklappt.'; return; }
+    pairing = r; $('waitCode').textContent = r.code; show('wait'); pollPair();
+  } catch { $('pairErr').textContent = 'Mac nicht erreichbar. Ist das Handy im selben WLAN und Lights am Mac offen?'; }
+};
+$('waitCancel').onclick = () => { pairing = null; show('pair'); };
+async function pollPair() {
+  while (pairing) {
+    const p = pairing;
+    try {
+      const r = await (await fetch(`/remote/pair?id=${p.id}&s=${p.s}`, { cache: 'no-store' })).json();
+      if (p !== pairing) return;
+      if (r.state === 'ok') { pairing = null; start(); return; }
+      if (r.state === 'no') { pairing = null; show('pair'); $('pairErr').textContent = 'Am Mac abgelehnt.'; return; }
+      if (r.state === 'gone') { pairing = null; show('pair'); $('pairErr').textContent = 'Anfrage abgelaufen – nochmal verbinden.'; return; }
+    } catch {}
+    await new Promise(r => setTimeout(r, 1000));
+  }
+}
+
+// ---------------------------------------------------------------- live connection
+async function start() {
+  let me; try { me = await (await fetch('/remote/me', { cache: 'no-store' })).json(); } catch { me = null; }
+  if (!me) { setTimeout(start, 2000); showWarn('Mac nicht erreichbar – gleiches WLAN? Lights am Mac offen?'); if ($('ctl').hidden) { show('pair'); $('pairErr').textContent = 'Mac nicht erreichbar. Gleiches WLAN? Lights am Mac offen?'; } return; }
+  if (!me.paired) { show('pair'); if (app && !askedOnce) { askedOnce = true; $('pairBtn').click(); } return; }
+  show('ctl'); connect();
+}
+function connect() {
+  if (es) es.close();
+  local.clear();                               // the Mac lets go of everything when a phone reconnects
+  es = new EventSource('/remote/events');
+  es.onmessage = ev => {
+    const m = JSON.parse(ev.data);
+    if (m.evt === 'state') { S = m.s; rxAt = performance.now(); render(); }
+    if (m.evt === 'bye') { es.close(); es = null; S = null; show('pair'); $('pairErr').textContent = 'Am Mac entfernt.'; }
+  };
+  es.onerror = () => { if (es.readyState === 2) { es = null; setTimeout(start, 1500); } };
+}
+function showWarn(t) { $('warn').hidden = !t; if (t) $('warn').textContent = t; }
+
+// commands go out one after another, so a quick tap never arrives as release-before-press
+let chain = Promise.resolve();
+function send(a, id, v) {
+  const body = JSON.stringify({ a, id, v });
+  chain = chain.then(() => fetch('/remote/cmd', { method: 'POST', body, keepalive: true }).then(r => { if (r.status === 403) start(); }).catch(() => {}));
+}
+function releaseAll() { if (!local.size) return; local.clear(); navigator.sendBeacon?.('/remote/cmd', JSON.stringify({ a: 'releaseAll' })) || send('releaseAll'); renderPads(); }
+document.addEventListener('visibilitychange', () => { if (document.hidden) releaseAll(); else if (!es) start(); });
+addEventListener('pagehide', releaseAll);
+
+// ---------------------------------------------------------------- render
+let padsKey = '';
+function renderPads() {
+  if (!S) return;
+  const list = S.pads[bank], key = bank + JSON.stringify(list);
+  const box = $('pads');
+  if (key !== padsKey) {
+    padsKey = key; box.innerHTML = '';
+    list.forEach(p => {
+      const b = document.createElement('button');
+      b.className = 'pad' + (p.latch ? ' latch' : '') + (p.id === 'blackout' ? ' danger' : '');
+      b.innerHTML = `<span class="t"></span><span class="d"></span>`;
+      b.querySelector('.t').textContent = p.t; b.querySelector('.d').textContent = p.latch ? 'Tippen · bis Drop' : p.k === 'hit' ? 'Blitz' : 'Halten';
+      b.onpointerdown = e => {
+        e.preventDefault(); b.setPointerCapture(e.pointerId); b.classList.add('down');
+        if (p.latch || p.k === 'hit') { send('press', p.id); buzz(12); if (p.k === 'hit') { b.classList.add('on'); setTimeout(() => b.classList.remove('on'), 160); } return; }
+        local.add(p.id); send('press', p.id); buzz(12); paintPads();
+      };
+      b.onpointerup = b.onpointercancel = () => { b.classList.remove('down'); if (local.delete(p.id)) { send('release', p.id); paintPads(); } };
+      b.oncontextmenu = e => e.preventDefault();
+      box.appendChild(b);
+    });
+  }
+  paintPads();
+}
+function paintPads() {
+  if (!S) return;
+  [...$('pads').children].forEach((b, i) => { const p = S.pads[bank][i]; if (!p) return;
+    const on = local.has(p.id) || S.held.includes(p.id) || S.latched === p.id;
+    b.classList.toggle('on', on);
+    if (p.latch) b.querySelector('.d').textContent = S.latched === p.id ? 'An · tippen = aus' : 'Tippen · bis Drop';
+  });
+  $('bankSeg').children[1].classList.toggle('dotb', !!S.latched && bank === 0);
+  $('auto').disabled = S.allAuto ?? !S.latched;
+}
+let colorsKey = '';
+function render() {
+  const s = S; if (!s) return;
+  if (s.glow) { document.documentElement.style.setProperty('--g', s.glow); const [r, g, b] = s.glow.split(',').map(Number); document.documentElement.style.setProperty('--ink', .3 * r + .59 * g + .11 * b > 150 ? '#000' : '#fff'); }
+  $('part').textContent = s.part || 'Auto'; $('note').textContent = s.note ? '· ' + s.note : '';
+  $('song').textContent = s.song + (s.artist ? ' – ' + s.artist : '');
+  $('cnt').innerHTML = s.cnt ? `<b>${s.cnt.n}</b><span class="sub">${s.cnt.l}</span>` : '';
+  $('next').textContent = s.next || '';
+  if (!s.song) $('song').innerHTML = '&nbsp;';
+  $('bpm').textContent = s.bpm ? s.bpm + ' BPM' : '–'; $('src').textContent = s.src || '';
+  $('mp').hidden = !s.player; if (s.player && $('mp').dataset.on !== String(s.player.on)) { $('mp').dataset.on = s.player.on; $('mpPlay').innerHTML = s.player.on ? '<svg viewBox="0 0 20 20"><path d="M7 5v10M13 5v10" stroke-width="3"/></svg>' : '<svg viewBox="0 0 20 20"><path d="M6.5 4.5v11l9-5.500z"/></svg>'; $('mpPlay').setAttribute('aria-label', s.player.on ? 'Pause' : 'Abspielen'); }
+  readWave(s.wave); renderPads();
+  const ck = JSON.stringify(s.colors);
+  if (ck !== colorsKey) {
+    colorsKey = ck; const box = $('colors'); box.innerHTML = '';
+    const a = document.createElement('button'); a.className = 'cd ca'; a.textContent = 'Auto'; a.onclick = () => { send('color', null, null); }; box.appendChild(a);
+    s.colors.forEach((c, i) => { const d = document.createElement('button'); d.className = 'cd'; d.style.background = c.c; d.title = c.n; d.onclick = () => { send('color', null, i); }; box.appendChild(d); });
+  }
+  [...$('colors').children].forEach((d, i) => d.classList.toggle('on', i === 0 ? s.color == null : s.color === i - 1));
+  if (!brightDrag) { $('bright').value = s.bright; paintRange(); }
+  [['tempo', s.tempo], ['strobe', s.strobe]].forEach(([id, v]) => [...$(id).children].forEach(b => b.classList.toggle('on', +b.dataset.v === v)));
+}
+// live waveform: the Mac says a few times a second where the song is, in between the phone counts on by itself
+const wv = WaveView($('wave'), { pps: 48, ov: 16, lane: 14, colors: () => ({ track: 'rgba(118,118,128,.22)', wave: '#8e8e93', low: '#0a84ff', beat: 'rgba(255,255,255,.07)', bar: 'rgba(255,255,255,.2)', shade: 'rgba(44,44,46,.5)', head: '#fff', brk: '#ff9f0a', text: 'rgba(235,235,245,.45)' }) });
+let wId = null, wPos = null, wLast = 0;
+function readWave(w) {
+  wv.info(w ? w : { len: 0, regs: [], br: [], text: 'Kein Song erkannt' }, w ? w.id + JSON.stringify([w.len, w.spb, w.first, w.regs, w.br]) : '-');
+  if ((w?.id ?? null) === wId) return;
+  wId = w?.id ?? null; wPos = null; wv.peaks(null); if (wId) getWave(wId, 40);
+}
+async function getWave(id, tries) {
+  while (id === wId && tries-- > 0) {
+    try { const r = await fetch('/remote/wave?id=' + id); if (r.ok) { const b = new Uint8Array(await r.arrayBuffer()), n = b.length >> 1; if (id === wId) wv.peaks({ rate: 100, full: b.subarray(0, n), low: b.subarray(n) }); return; } } catch {}
+    await new Promise(r => setTimeout(r, 700));
+  }
+}
+function paintWave(t) {
+  const w = S?.wave, dt = Math.min(.1, (t - wLast) / 1000); wLast = t;
+  if (!w || w.t == null) { wPos = null; wv.paint(null); return; }
+  const real = w.t + Math.min(2, (t - rxAt) / 1000) * w.rate;
+  if (wPos == null || Math.abs(real - wPos) > .35) wPos = real; else wPos += dt * w.rate + (real - wPos) * Math.min(1, dt * 3);
+  wv.paint(wPos);
+}
+function paintRange() { $('bright').style.setProperty('--p', $('bright').value * 100 + '%'); }
+
+// beat dots + connection, smooth on the phone between the Mac's updates
+function tick() {
+  const age = performance.now() - rxAt, ok = S && age < 5000;
+  $('conn').classList.toggle('ok', !!ok);
+  if (!$('ctl').hidden) showWarn(!S ? 'Warte auf den Mac … Ist Lights dort offen?' : !ok ? 'Keine Verbindung zum Mac – Lights dort offen? Gleiches WLAN?' : '');
+  if (ok) { const b = Math.floor(S.beat + age / 1000 / S.per); [...$('beats').children].forEach((el, i) => el.classList.toggle('on', ((b % 4) + 4) % 4 === i)); }
+  if (!$('ctl').hidden) paintWave(performance.now());
+  requestAnimationFrame(tick);
+}
+requestAnimationFrame(tick);
+
+// ---------------------------------------------------------------- controls
+$('bankSeg').querySelectorAll('button').forEach(b => b.onclick = () => { bank = +b.dataset.b; $('bankSeg').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); padsKey = ''; renderPads(); });
+$('drop').onpointerdown = e => { e.preventDefault(); $('drop').classList.add('down'); send('drop'); buzz(30); };
+$('drop').onpointerup = $('drop').onpointercancel = () => $('drop').classList.remove('down');
+$('auto').onclick = () => send('auto');
+$('mp').onclick = e => { const b = e.target.closest('button'); if (b) { buzz(12); send(b.dataset.a); } };
+let brightT = 0;
+$('bright').oninput = () => { brightDrag = true; paintRange(); const t = performance.now(); if (t - brightT > 80) { brightT = t; send('bright', null, +$('bright').value); } };
+$('bright').onchange = () => { send('bright', null, +$('bright').value); setTimeout(() => brightDrag = false, 600); };
+['tempo', 'strobe'].forEach(id => $(id).querySelectorAll('button').forEach(b => b.onclick = () => send(id, null, +b.dataset.v)));
+document.addEventListener('gesturestart', e => e.preventDefault());
+
+start();
+</script>
+</body>
+</html>

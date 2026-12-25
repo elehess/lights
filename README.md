@@ -4,6 +4,9 @@ Lichtsteuerung für NEEWER-TL-Röhren über Bluetooth, im Takt mit VirtualDJ. Mi
 
 **Neu hier? → [Einrichten Schritt für Schritt](ANLEITUNG.md)**
 
+> [!WARNING]
+> **Dieses Programm wurde noch nicht an echten Lichtern getestet**, bisher nur in der Vorschau. Der Test wird Anfang 2027 nachgereicht.
+
 ## Installieren (Mac)
 
 1. Unter **Releases** (rechts auf dieser Seite) die neueste `Lights-x.y.z.dmg` laden.
@@ -19,6 +22,8 @@ Neue Versionen erscheinen in der App oben als **Update**. Ein Klick zeigt, was n
 ## Handy als Fernbedienung
 
 Am Mac auf das Handy-Symbol oben klicken und den QR-Code mit dem Handy scannen (gleiches WLAN). Am iPhone dann **Teilen → Zum Home-Bildschirm** und von dort verbinden. Der Mac muss die Anfrage erlauben. Bis zu 3 Handys.
+
+Die Oberfläche ausprobieren, auch ohne Mac und Lampen: **[Demo fürs Handy](https://elehess.github.io/lights/)**
 
 ## VirtualDJ und Lichter verbinden
 

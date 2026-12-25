@@ -1,0 +1,13 @@
+
+  /* start page: not connected */
+  .dot.ok { background: #ff9f0a; }
+  #src { background: var(--card2); color: #fff; border-radius: 14px; padding: 5px 11px; flex: 0 1 auto !important; font-weight: 600; }
+  #conn { margin-right: -4px; }
+  .cover { position: fixed; inset: 0; z-index: 20; background: rgba(0,0,0,.55); display: flex; align-items: flex-end; justify-content: center; padding: 12px 12px max(12px, env(safe-area-inset-bottom)); } .cover[hidden] { display: none; }
+  .win { position: relative; width: min(420px, 100%); max-height: 100%; overflow-y: auto; background: #2c2c2e; border-radius: 26px; padding: 24px 20px 20px; display: flex; flex-direction: column; gap: 16px; }
+  .win h1 { margin: 0; font-size: 22px; padding-right: 40px; } .win p { margin: -8px 0 0; color: var(--sub); }
+  .win .x { position: absolute; right: 14px; top: 14px; width: 36px; height: 36px; border-radius: 50%; background: #48484a; display: grid; place-items: center; } .win .x svg { width: 14px; height: 14px; stroke: #fff; stroke-width: 2.2; stroke-linecap: round; }
+  .win ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; } .win li { display: flex; gap: 12px; line-height: 1.4; } .win li i { flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--accent); font: 600 13px/24px -apple-system, system-ui, sans-serif; text-align: center; }
+  .win .link { color: #4ba3ff; height: 32px; } .win .field { background: #1c1c1e; } .win .field input { text-align: left; -webkit-user-select: text; user-select: text; } .win .err { color: #ff9f8f; font-size: 13px; margin: -6px 0 0; } .win .tip { font-size: 13px; color: var(--sub); border-top: .5px solid var(--line); padding-top: 14px; }
+  .win [hidden] { display: none; }
+  @media (orientation: landscape) and (max-height: 600px) { .cover { align-items: center; } .win { padding: 18px; gap: 12px; } }

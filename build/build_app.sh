@@ -12,7 +12,8 @@ rm -rf "$APP" "$OUT/dmg"; mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resource
 
 # payload: everything the app needs, nothing else
 cp server.py index.html update.json "$APP/Contents/Resources/payload/"
-cp pixel/index.html pixel/lights.html pixel/remote.html pixel/remote-icon.png pixel/app-icon-192.png pixel/app-icon-512.png pixel/lights.webmanifest pixel/sw.js "$APP/Contents/Resources/payload/pixel/"
+cp pixel/index.html pixel/lights.html pixel/remote.html pixel/remote-icon.png pixel/app-icon-192.png pixel/app-icon-512.png pixel/lights.webmanifest pixel/sw.js pixel/scene.js pixel/wave.js "$APP/Contents/Resources/payload/pixel/"
+cp -R pixel/scene "$APP/Contents/Resources/payload/pixel/"                  # textures and models of the "Szene" view
 cp -R vdj "$APP/Contents/Resources/payload/"
 echo "$VER" > "$APP/Contents/Resources/payload/VERSION"
 # the same files as an update package for the in-app updater

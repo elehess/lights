@@ -5,3 +5,7 @@ build/AppIcon_preview.png
 __pycache__/
 .DS_Store
 VERSION
+.test/
+lichter-liste.html
+# Xcode
+xcuserdata/

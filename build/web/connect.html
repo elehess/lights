@@ -1,0 +1,17 @@
+<!-- start page: how to connect -->
+<div class="cover" id="cover" hidden>
+  <div class="win" role="dialog" aria-modal="true" aria-labelledby="cTitle">
+    <button class="x" id="cX" aria-label="Schließen"><svg viewBox="0 0 14 14"><path d="M1.500 1.500l11 11M12.500 1.500l-11 11"/></svg></button>
+    <h1 id="cTitle"></h1><p id="cText"></p>
+    <ol id="cSteps">
+      <li><i>1</i><span>Öffne Lights auf dem Mac. Handy und Mac müssen im selben WLAN oder Hotspot sein.</span></li>
+      <li><i>2</i><span>Klicke dort oben rechts auf das Handy-Symbol.</span></li>
+      <li><i>3</i><span>Scanne den Code mit der Kamera und erlaube das Handy am Mac.</span></li>
+    </ol>
+    <div id="cForm" hidden><div class="field"><input id="cAddr" placeholder="z. B. MacBook-Pro.local:8080" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="url"></div></div>
+    <div class="err" id="cErr" hidden></div>
+    <button class="big" id="cGo" hidden>Verbinden</button>
+    <button class="link" id="cMan"></button>
+    <div class="tip" id="cTip" hidden><b style="color:#fff">Als App behalten:</b> unten auf <b>Teilen</b>, dann <b>Zum Home-Bildschirm</b>.</div>
+  </div>
+</div>
