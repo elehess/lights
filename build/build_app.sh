@@ -36,11 +36,18 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>LSMinimumSystemVersion</key><string>11.0</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>LSUIElement</key><true/>
+  <key>NSDesktopFolderUsageDescription</key><string>Lights liest hier deine Songs, um sie abzuspielen.</string>
+  <key>NSDocumentsFolderUsageDescription</key><string>Lights liest hier deine Songs, um sie abzuspielen.</string>
+  <key>NSDownloadsFolderUsageDescription</key><string>Lights liest hier deine Songs, um sie abzuspielen.</string>
+  <key>NSRemovableVolumesUsageDescription</key><string>Lights liest hier deine Songs, um sie abzuspielen.</string>
+  <key>NSNetworkVolumesUsageDescription</key><string>Lights liest hier deine Songs, um sie abzuspielen.</string>
   <key>CFBundleURLTypes</key><array><dict><key>CFBundleURLName</key><string>Lights</string><key>CFBundleURLSchemes</key><array><string>lights</string></array></dict></array>
 </dict></plist>
 PLIST
 
-cat > "$APP/Contents/MacOS/Lights" <<'LAUNCH'
+# a real program in front: macOS never asks for folders on behalf of a script
+clang -Wall -O2 -arch arm64 -arch x86_64 -mmacosx-version-min=11.0 build/launcher.c -o "$APP/Contents/MacOS/Lights"
+cat > "$APP/Contents/Resources/launch.sh" <<'LAUNCH'
 #!/bin/bash
 # Lights launcher: install/update, start the server, open the window.
 # LSUIElement keeps it out of the Dock: the window has its own icon, a second one would only sit there.
@@ -54,7 +61,7 @@ if ! xcode-select -p >/dev/null 2>&1; then
   xcode-select --install >/dev/null 2>&1; exit 0
 fi
 HOME_DIR="$HOME/Library/Application Support/Lights"
-PAYLOAD="$(cd "$(dirname "$0")/../Resources/payload" && pwd)"
+PAYLOAD="$(cd "$(dirname "$0")/payload" && pwd)"
 LOG="$HOME/Library/Logs/Lights.log"
 URL="http://localhost:8080/pixel/lights.html"
 mkdir -p "$HOME_DIR" "$(dirname "$LOG")"
@@ -70,13 +77,15 @@ fi
 up() { curl -s -m 1 http://127.0.0.1:8080/status >/dev/null 2>&1; }
 # an older Lights server still running (e.g. after installing a new DMG) → restart it
 running="$(curl -s -m 1 http://127.0.0.1:8080/status | sed -n 's/.*"version": "\([^"]*\)".*/\1/p')"
-if up && { [ "$fresh" = 1 ] || [ "$running" != "$(cat "$HOME_DIR/VERSION")" ]; }; then
+# STARTER 2: started by a real program, so macOS can ask for the music folder; a server from before cannot
+if up && { [ "$fresh" = 1 ] || [ "$(cat "$HOME_DIR/STARTER" 2>/dev/null)" != 2 ] || [ "$running" != "$(cat "$HOME_DIR/VERSION")" ]; }; then
   pid="$(lsof -ti tcp:8080 -sTCP:LISTEN 2>/dev/null | head -1)"
   if [ -n "$pid" ] && ps -o command= -p "$pid" | grep -q "server.py"; then kill "$pid"; sleep 1; fi
 fi
 if ! up; then
   cd "$HOME_DIR"
   nohup /usr/bin/python3 -u server.py >> "$LOG" 2>&1 &
+  echo 2 > "$HOME_DIR/STARTER"
   for i in $(seq 1 40); do up && break; sleep 0.25; done
 fi
 
@@ -84,7 +93,7 @@ PWA="$HOME/Applications/Chrome Apps.localized/Lights.app"
 if [ -d "$PWA" ]; then open "$PWA"                    # installed as its own app (own Dock icon)
 else open -na "Google Chrome" --args --app="$URL"; fi  # own window, Bluetooth works in Chrome
 LAUNCH
-chmod +x "$APP/Contents/MacOS/Lights"
+chmod +x "$APP/Contents/Resources/launch.sh"
 codesign --force --deep -s - "$APP" >/dev/null 2>&1 || true
 
 # DMG with the usual drag-to-Applications layout
