@@ -45,6 +45,7 @@ def save_settings(st):
 
 SETTINGS = load_settings()
 LIBRARY = os.path.realpath(os.path.expanduser(os.environ.get("LIBRARY") or SETTINGS.get("library") or "~/Desktop/Musike"))
+LIBRARY_MORE = [str(r) for r in SETTINGS.get("library_more") or []]      # further music folders
 # Shows live OUTSIDE this app folder so they survive anything that happens to the app.
 SHOWS_DIR = os.path.join(TEST_DIR, "Shows") if TEST_DIR else os.path.expanduser("~/Documents/LIGHTS Shows")
 SHOWS = os.path.join(SHOWS_DIR, "shows.json")
@@ -115,7 +116,7 @@ def vdj_db():
     try:
         for s in ET.parse(VDJ_DB).getroot().iter("Song"):
             p = s.get("FilePath", "")
-            if not p or p.startswith(("http", "td", "netsearch")) or (os.path.isdir(LIBRARY) and not p.startswith(LIBRARY)):
+            if not p or p.startswith(("http", "td", "netsearch")) or (os.path.isdir(LIBRARY) and not in_library(p)):
                 continue
             d, sc, inf, tg = {}, s.find("Scan"), s.find("Infos"), s.find("Tags")
             if tg is not None:
@@ -188,7 +189,7 @@ def has_music(path):
 def song_file(p):
     """A song inside the music folder, or an error the user can read."""
     real = os.path.realpath(str(p or ""))
-    if not real.startswith(LIBRARY + os.sep) or not real.lower().endswith(AUDIO_EXT) or not os.path.isfile(real):
+    if not in_library(real) or not real.lower().endswith(AUDIO_EXT) or not os.path.isfile(real):
         raise RuntimeError("Die Datei gibt es nicht mehr")
     return real
 
@@ -229,63 +230,140 @@ def replace_song(path, name, rfile, n):
             os.remove(tmp)
 
 
-def library():
-    """Songs in the music folder, enriched with VirtualDJ's beat grid. If macOS does not let this app
-    read the folder (Desktop/Documents need a permission), the VirtualDJ database alone is enough."""
-    db, songs, folders = vdj_db(), [], []
+_picking = threading.Lock()
+
+
+def roots():
+    return [LIBRARY] + [r for r in LIBRARY_MORE if r != LIBRARY]
+
+
+def in_library(p):
+    return any(p.startswith(r + os.sep) for r in roots())
+
+
+def readable(folder):
     try:
-        readable = bool(os.listdir(LIBRARY))
+        return bool(os.listdir(folder))
     except OSError:
-        readable = False
-    if not readable and db:
-        return library_from_db(db)
-    for dirpath, dirnames, filenames in os.walk(LIBRARY):
+        return False
+
+
+def song_entry(full, folder, info):
+    base = os.path.splitext(os.path.basename(full))[0]
+    artist, title = info.get("artist", ""), info.get("title", "")
+    if not title:
+        artist, _, title = base.partition(" - ") if " - " in base else ("", "", base)
+    return {"path": full, "folder": folder, "file": os.path.basename(full), "artist": artist, "title": title,
+            "remix": info.get("remix", ""), "bpm": info.get("bpm"), "spb": info.get("spb"),
+            "phase": info.get("phase"), "key": info.get("key", ""), "length": info.get("length"),
+            "breaks": info.get("breaks", [])}
+
+
+def library():
+    """Songs in all music folders, enriched with VirtualDJ's beat grid. If macOS does not let this app
+    read a folder (Desktop/Documents need a permission), the VirtualDJ database alone is enough.
+    The first folder shows its subfolders directly, every further one is a folder of its own."""
+    db, songs, folders, info = vdj_db(), [], [], []
+    main_ok = readable(LIBRARY)
+    if not main_ok and db:
+        more = tuple(r + os.sep for r in roots()[1:])
+        d = library_from_db({p: v for p, v in db.items() if not p.startswith(more)} if more else db)
+        root, source = d["root"], "virtualdj"
+        songs, folders = d["songs"], d["folders"]
+    else:
+        root, source = LIBRARY, "folder"
+        songs, folders = scan_folder(LIBRARY, "", db)
+    info.append({"path": root, "name": os.path.basename(root), "ok": main_ok, "count": len(songs)})
+    taken = {f["path"].split(os.sep)[0] for f in folders}
+    for r in roots()[1:]:
+        top = name = os.path.basename(r); n = 2
+        while top in taken:                        # two folders with the same name stay apart
+            top, n = f"{name} ({n})", n + 1
+        taken.add(top); ok = readable(r)
+        if ok:
+            s, f = scan_folder(r, top, db)
+        else:                                      # locked by macOS, or a drive that is not plugged in
+            s, f = library_from_db({p: v for p, v in db.items() if p.startswith(r + os.sep)}, r, top)[:2] if os.path.isdir(r) else ([], [])
+        if not any(x["path"] == top for x in f):
+            f.insert(0, {"path": top, "name": top, "depth": 0, "count": 0})
+        songs += s; folders += f
+        info.append({"path": r, "name": name, "ok": ok, "count": len(s)})
+    return {"root": root, "folders": folders, "songs": songs, "source": source, "roots": info}
+
+
+def scan_folder(root, top, db):
+    songs, folders = [], []
+    for dirpath, dirnames, filenames in os.walk(root):
         dirnames[:] = sorted(d for d in dirnames if not d.startswith("."))
-        rel = os.path.relpath(dirpath, LIBRARY)
-        folder = "" if rel == "." else rel
+        rel = os.path.relpath(dirpath, root)
+        folder = top if rel == "." else os.path.join(top, rel)
         n = 0
         for fn in sorted(filenames):
             if fn.startswith(".") or not fn.lower().endswith(AUDIO_EXT):
                 continue
             full = os.path.join(dirpath, fn)
-            base = os.path.splitext(fn)[0]
-            info = db.get(full, {})
-            artist, title = info.get("artist", ""), info.get("title", "")
-            if not title:
-                artist, _, title = base.partition(" - ") if " - " in base else ("", "", base)
-            songs.append({"path": full, "folder": folder, "file": fn, "artist": artist, "title": title,
-                          "remix": info.get("remix", ""), "bpm": info.get("bpm"), "spb": info.get("spb"),
-                          "phase": info.get("phase"), "key": info.get("key", ""), "length": info.get("length"),
-                          "breaks": info.get("breaks", []), **({} if has_music(full) else {"bad": True})})
+            songs.append({**song_entry(full, folder, db.get(full, {})), **({} if has_music(full) else {"bad": True})})
             n += 1
         if folder:
             folders.append({"path": folder, "name": os.path.basename(folder), "depth": folder.count(os.sep), "count": n})
-    return {"root": LIBRARY, "folders": folders, "songs": songs, "source": "folder"}
+    return songs, folders
 
 
-def library_from_db(db):
-    root = LIBRARY if os.path.isdir(LIBRARY) or any(p.startswith(LIBRARY) for p in db) else os.path.commonpath(list(db)) if db else ""
+def library_from_db(db, root=None, top=""):
+    main = root is None
+    if main:
+        root = LIBRARY if os.path.isdir(LIBRARY) or any(p.startswith(LIBRARY + os.sep) for p in db) else os.path.commonpath(list(db)) if db else ""
     songs, counts = [], {}
-    here = os.path.isdir(LIBRARY)
+    here = os.path.isdir(root)
     for full, info in sorted(db.items()):
-        if here and full.startswith(LIBRARY + os.sep) and not os.path.isfile(full):
+        if here and full.startswith(root + os.sep) and not os.path.isfile(full):
             continue                              # VirtualDJ still lists songs that were deleted
         rel = os.path.relpath(full, root) if root and full.startswith(root) else os.path.basename(full)
-        folder, fn = os.path.dirname(rel), os.path.basename(full)
-        base = os.path.splitext(fn)[0]
-        artist, title = info.get("artist", ""), info.get("title", "")
-        if not title:
-            artist, _, title = base.partition(" - ") if " - " in base else ("", "", base)
-        songs.append({"path": full, "folder": folder, "file": fn, "artist": artist, "title": title,
-                      "remix": info.get("remix", ""), "bpm": info.get("bpm"), "spb": info.get("spb"),
-                      "phase": info.get("phase"), "key": info.get("key", ""), "length": info.get("length"),
-                      "breaks": info.get("breaks", [])})
+        folder = os.path.join(top, os.path.dirname(rel)).rstrip(os.sep)
+        songs.append(song_entry(full, folder, info))
         f = folder
         while f:                                   # every parent folder shows up in the sidebar
             counts[f] = counts.get(f, 0) + (1 if f == folder else 0)
             f = os.path.dirname(f)
     folders = [{"path": f, "name": os.path.basename(f), "depth": f.count(os.sep), "count": n} for f, n in sorted(counts.items())]
-    return {"root": root, "folders": folders, "songs": songs, "source": "virtualdj"}
+    return {"root": root, "folders": folders, "songs": songs} if main else (songs, folders)
+
+
+def set_roots(l):
+    global LIBRARY, LIBRARY_MORE
+    LIBRARY, LIBRARY_MORE = l[0], l[1:]
+    SETTINGS["library"] = LIBRARY; SETTINGS["library_more"] = LIBRARY_MORE
+    _db_cache["mtime"] = None
+    save_settings(SETTINGS)
+
+
+def pick_folder():
+    """The normal folder window of the Mac. None when cancelled."""
+    r = subprocess.run(["osascript", "-e", "activate", "-e", 'POSIX path of (choose folder with prompt "Ordner mit deiner Musik wählen")'], capture_output=True, text=True)
+    return os.path.realpath(r.stdout.rstrip("\n")) if r.returncode == 0 and r.stdout.strip() else None
+
+
+def add_folder(new):
+    if new in ("/", "/Users", "/Volumes", os.path.expanduser("~")):
+        raise RuntimeError("Bitte nur den Ordner mit deiner Musik wählen")
+    if any(new == r or new.startswith(r + os.sep) for r in roots() if os.path.isdir(r)):
+        raise RuntimeError("Dieser Ordner ist schon dabei")
+    try:
+        os.listdir(new)
+    except OSError:
+        raise RuntimeError("macOS lässt Lights nicht in diesen Ordner")
+    if not any(f.lower().endswith(AUDIO_EXT) and not f.startswith(".") for _, _, fs in os.walk(new) for f in fs):
+        raise RuntimeError("In diesem Ordner sind keine Songs")
+    # a folder around one that is already there takes its place; so does the first real folder when the preset one does not exist
+    l = [new if r.startswith(new + os.sep) or (i == 0 and not os.path.isdir(r) and "library" not in SETTINGS) else r for i, r in enumerate(roots())]
+    set_roots(list(dict.fromkeys(l + [new])))
+
+
+def drop_folder(old):
+    l = [r for r in roots() if r != old]
+    if len(l) == len(roots()) or not l:
+        raise RuntimeError("Ein Ordner muss bleiben")
+    set_roots(l)
 
 
 # ---------------------------------------------------------------- shows (one file, merged per song, with backups)
@@ -876,6 +954,8 @@ class Handler(SimpleHTTPRequestHandler):
             return self.send_json({"state": p["state"]})
         if u.path == "/remote/wave.js":
             self.path = "/pixel/wave.js"; return super().do_GET()
+        if u.path == "/remote/demo.js":
+            self.path = "/pixel/demo.js"; return super().do_GET()
         if u.path == "/remote/wave":
             w = device_by_token(self.cookie_token()) and waves.get(parse_qs(u.query).get("id", [""])[0])
             if not w:
@@ -992,7 +1072,7 @@ class Handler(SimpleHTTPRequestHandler):
 
     def send_audio(self, p):
         real = os.path.realpath(p)
-        if not real.startswith(LIBRARY + os.sep) or not real.lower().endswith(AUDIO_EXT) or not os.path.isfile(real):
+        if not in_library(real) or not real.lower().endswith(AUDIO_EXT) or not os.path.isfile(real):
             self.send_response(404); self.end_headers(); return
         try:
             fh = open(real, "rb")                          # before the answer: macOS may lock the folder, and then "ok" would be a lie
@@ -1122,7 +1202,6 @@ class Handler(SimpleHTTPRequestHandler):
                 subprocess.run(["open", app])
             return self.send_json({"ok": bool(app)})
         if self.path == "/api/settings":
-            global LIBRARY
             c = self.read_json()
             if "user" in c:
                 SETTINGS["user"] = str(c["user"]).strip()[:24]
@@ -1140,7 +1219,7 @@ class Handler(SimpleHTTPRequestHandler):
                 root = find_library_root(str(c["libraryName"]))
                 if not root:
                     return self.send_json({"ok": False, "error": "VirtualDJ kennt noch keine Songs aus diesem Ordner – öffne sie einmal in VirtualDJ"})
-                SETTINGS["library"] = root; LIBRARY = root; _db_cache["mtime"] = None
+                set_roots([root] + [r for r in roots()[1:] if not (r + os.sep).startswith(root + os.sep)])
             save_settings(SETTINGS)
             return self.send_json({"ok": True, "library": LIBRARY})
         if self.path == "/api/share/publish":
@@ -1164,6 +1243,25 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.send_json({"ok": True, "lamps": lamps_in(d)})
             except (OSError, ValueError, subprocess.SubprocessError):
                 return self.send_json({"ok": False, "lamps": []})
+        if self.path in ("/api/folder/add", "/api/folder/remove"):      # like the songs: only from the Lights page itself
+            if self.headers.get("Origin", "") not in (f"http://localhost:{HTTP_PORT}", f"http://127.0.0.1:{HTTP_PORT}"):
+                return self.deny()
+            c = self.read_json()
+            try:
+                if self.path.endswith("remove"):
+                    drop_folder(str(c.get("path", "")))
+                    return self.send_json({"ok": True})
+                if not _picking.acquire(blocking=False):
+                    raise RuntimeError("Das Auswahlfenster ist schon offen")
+                try:
+                    new = pick_folder()
+                finally:
+                    _picking.release()
+                if new:
+                    add_folder(new)
+                return self.send_json({"ok": True, "name": new and os.path.basename(new)})
+            except Exception as e:
+                return self.send_json({"ok": False, "error": str(e) if isinstance(e, RuntimeError) else "Hat nicht geklappt"})
         if self.path.startswith("/api/song/"):      # touches the user's files: only from the Lights page itself, never from another website
             if self.headers.get("Origin", "") not in (f"http://localhost:{HTTP_PORT}", f"http://127.0.0.1:{HTTP_PORT}"):
                 return self.deny()

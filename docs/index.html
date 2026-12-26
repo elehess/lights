@@ -50,7 +50,7 @@
   .beats { display: flex; gap: 4px; margin-left: auto; }
   .beats i { width: 7px; height: 7px; border-radius: 50%; background: #48484a; }
   .beats i.on { background: #fff; }
-  .bpm { font-variant-numeric: tabular-nums; font-weight: 700; }
+  .bpm { white-space: nowrap; font-variant-numeric: tabular-nums; font-weight: 700; }
   .now { position: relative; border-radius: 18px; padding: 14px 16px; overflow: hidden; background: var(--card); }
   .now .part { font-size: 28px; font-weight: 700; letter-spacing: -.02em; line-height: 1.1; }
   .now .part::before { content: ""; display: inline-block; width: 14px; height: 14px; border-radius: 50%; background: var(--glow); margin-right: 9px; vertical-align: 2px; }
@@ -123,10 +123,8 @@
     .cd.ca { flex: 0 0 auto; }
   }
 
-  /* start page: not connected */
-  .dot.ok { background: #ff9f0a; }
-  #src { background: var(--card2); color: #fff; border-radius: 14px; padding: 5px 11px; flex: 0 1 auto !important; font-weight: 600; }
-  #conn { margin-right: -4px; }
+  /* windows */
+  #src { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .dot.demo + #src { background: var(--card2); color: #fff; border-radius: 14px; padding: 6px 12px; font-weight: 600; flex: none; }
   .cover { position: fixed; inset: 0; z-index: 20; background: rgba(0,0,0,.55); display: flex; align-items: flex-end; justify-content: center; padding: 12px 12px max(12px, env(safe-area-inset-bottom)); } .cover[hidden] { display: none; }
   .win { position: relative; width: min(420px, 100%); max-height: 100%; overflow-y: auto; background: #2c2c2e; border-radius: 26px; padding: 24px 20px 20px; display: flex; flex-direction: column; gap: 16px; }
   .win h1 { margin: 0; font-size: 22px; padding-right: 40px; } .win p { margin: -8px 0 0; color: var(--sub); }
@@ -135,13 +133,20 @@
   .win .link { color: #4ba3ff; height: 32px; } .win .field { background: #1c1c1e; } .win .field input { text-align: left; -webkit-user-select: text; user-select: text; } .win .err { color: #ff9f8f; font-size: 13px; margin: -6px 0 0; } .win .tip { font-size: 13px; color: var(--sub); border-top: .5px solid var(--line); padding-top: 14px; }
   .win [hidden] { display: none; }
   @media (orientation: landscape) and (max-height: 600px) { .cover { align-items: center; } .win { padding: 18px; gap: 12px; } }
+  .win > * { flex-shrink: 0; }
+  .win .rows { background: #3a3a3c; border-radius: 14px; overflow: hidden; } .win .rows a { display: flex; justify-content: space-between; gap: 12px; padding: 13px 14px; color: #fff; text-decoration: none; } .win .rows a + a { border-top: .5px solid var(--line); } .win .rows a span { color: var(--sub); } .win .rows a b { font-weight: 500; color: #4ba3ff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .win h2 { margin: 0 0 -8px; font-size: 13px; font-weight: 600; color: var(--sub); }
+  .dot.demo { background: #ff9f0a; }
+  .brand { display: flex; align-items: center; gap: 10px; min-height: 36px; flex: none; } .brand .i { width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid var(--sub); color: var(--sub); font: 700 11px/15px -apple-system, system-ui, sans-serif; text-align: center; margin-left: -3px; }
+
+  /* start page: not connected */
 </style>
 </head>
 <body>
 
 <!-- connect -->
 <div class="screen" id="pair" hidden>
-  <a class="demoX" id="demoX" aria-label="Schließen und Demo ansehen"><svg viewBox="0 0 14 14"><path d="M1.500 1.500l11 11M12.500 1.500l-11 11"/></svg></a>
+  <button class="demoX" id="demoX" aria-label="Schließen und Demo ansehen"><svg viewBox="0 0 14 14"><path d="M1.500 1.500l11 11M12.500 1.500l-11 11"/></svg></button>
   <div class="center">
     <div><span class="logo" style="width:44px;gap:6px"><i style="height:6px"></i><i style="height:6px"></i><i style="height:6px"></i></span></div>
     <h1>Mit Lights verbinden</h1>
@@ -166,7 +171,7 @@
 
 <!-- control -->
 <div class="screen" id="ctl" hidden>
-  <div class="top"><span class="logo"><i></i><i></i><i></i></span><b>Lights</b><span class="dot" id="conn"></span><span class="sub" id="src" style="font-size:12px"></span>
+  <div class="top"><button class="brand" id="brand" aria-label="Über Lights"><span class="logo"><i></i><i></i><i></i></span><b>Lights</b><span class="i">i</span></button><span class="dot" id="conn"></span><button class="sub" id="src" style="font-size:12px"></button>
     <span class="beats" id="beats"><i></i><i></i><i></i><i></i></span><span class="bpm" id="bpm">–</span></div>
   <div class="left">
     <div class="now">
@@ -190,6 +195,29 @@
   </div>
 </div>
 
+<!-- what this is, and who made it -->
+<div class="cover" id="info" hidden>
+  <div class="win" role="dialog" aria-modal="true" aria-labelledby="iT">
+    <button class="x" data-x aria-label="Schließen"><svg viewBox="0 0 14 14"><path d="M1.500 1.500l11 11M12.500 1.500l-11 11"/></svg></button>
+    <h1 id="iT">Lights</h1>
+    <p>Lights lässt NEEWER-Lichtröhren passend zur Musik leuchten. Das Programm läuft auf dem Mac, dieses Handy ist die Fernbedienung. Ohne Mac siehst du eine Demo zum Ausprobieren.</p>
+    <button class="big" id="iConn">Mit dem Mac verbinden</button>
+    <h2>Lights laden</h2>
+    <div class="rows"><a href="https://github.com/elehess/lights/releases/latest" target="_blank" rel="noopener"><span>Für den Mac</span><b>GitHub</b></a></div>
+    <h2>Kontakt: Elias</h2>
+    <div class="rows"><a href="mailto:elias@hess-calw.de"><span>E-Mail</span><b>elias@hess-calw.de</b></a><a href="https://www.instagram.com/ele._hess/" target="_blank" rel="noopener"><span>Instagram</span><b>@ele._hess</b></a></div>
+  </div>
+</div>
+
+<!-- the Mac is not there -->
+<div class="cover" id="off" hidden>
+  <div class="win" role="dialog" aria-modal="true" aria-labelledby="oT">
+    <button class="x" data-x aria-label="Schließen"><svg viewBox="0 0 14 14"><path d="M1.500 1.500l11 11M12.500 1.500l-11 11"/></svg></button>
+    <h1 id="oT">Nicht verbunden</h1><p id="oX"></p>
+    <button class="big" data-x>Demo ansehen</button>
+  </div>
+</div>
+
 <!-- start page: how to connect -->
 <div class="cover" id="cover" hidden>
   <div class="win" role="dialog" aria-modal="true" aria-labelledby="cTitle">
@@ -209,6 +237,7 @@
 </div>
 <script src="wave.js"></script>
 <script src="demo.js"></script>
+<script src="connect.js"></script>
 <script>
 'use strict';
 const $ = id => document.getElementById(id);
@@ -222,7 +251,25 @@ const local = new Set();                       // pads held by this phone right 
 
 // ---------------------------------------------------------------- pairing
 $('devName').value = new URLSearchParams(location.search).get('name') || localStorage.lightsName || (isIOS ? 'iPhone' : /Android/.test(navigator.userAgent) ? 'Android' : 'Handy');
-$('homeGo').href = 'https://elehess.github.io/lights/#m=' + location.host; $('demoX').href = $('homeGo').href + '&demo'; $('demoX').hidden = !!app; $('homeHint').hidden = !(isIOS && !standalone && !app) || new URLSearchParams(location.search).has('web'); $('scanBtn').hidden = !app; $('scanBtn').onclick = () => askApp('scan');
+$('homeGo').href = 'https://elehess.github.io/lights/#m=' + location.host; $('homeHint').hidden = !(isIOS && !standalone && !app) || new URLSearchParams(location.search).has('web'); $('scanBtn').hidden = !app; $('scanBtn').onclick = () => askApp('scan');
+// ---------------------------------------------------------------- demo: the page is never empty, with or without a Mac
+const HOSTED = !!window.LIGHTS_HOSTED;         // the start page on the internet: always the demo
+let demoOn = false, liveAt = 0, graceAt = performance.now(), reach = true, retry = 0;
+function setDemo(on) {
+  if (on === demoOn) return; if (on) releaseAll(); else local.clear();
+  demoOn = on; $('mp').dataset.on = ''; if (on) demoPush(); else S = null;
+}
+function demoPush() { S = LightsDemo.snapshot(); rxAt = performance.now(); render(); }
+setInterval(() => { if (demoOn) demoPush(); }, 250);
+const offText = () => reach ? 'Dein Mac ist da, aber Lights ist dort nicht offen. Öffne es am Mac, dann geht es hier von selbst weiter.' : 'Dein Mac antwortet nicht. Er muss aufgeklappt sein, mit Lights offen und im selben WLAN. Dann geht es hier von selbst weiter.';
+const openConnect = () => { if (HOSTED) window.lightsConnect(); else if (paired) { if (!demoOn) return; $('oX').textContent = offText(); $('off').hidden = false; } else show('pair'); };
+let paired = false;
+$('src').onclick = $('conn').onclick = openConnect; $('brand').onclick = () => { $('iConn').hidden = !demoOn; $('info').hidden = false; };
+$('iConn').onclick = () => { $('info').hidden = true; openConnect(); };
+['info', 'off'].forEach(id => $(id).onclick = e => { if (e.target === $(id) || e.target.closest('[data-x]')) $(id).hidden = true; });
+addEventListener('keydown', e => { if (e.key === 'Escape') $('info').hidden = $('off').hidden = true; });
+$('demoX').onclick = () => { setDemo(true); show('ctl'); };
+
 let askedOnce = false;                         // the app has just scanned the code: ask the Mac right away
 let pairing = null;
 $('pairBtn').onclick = async () => {
@@ -251,10 +298,12 @@ async function pollPair() {
 
 // ---------------------------------------------------------------- live connection
 async function start() {
+  clearTimeout(retry); if (HOSTED) { setDemo(true); show('ctl'); return; }
   let me; try { me = await (await fetch('/remote/me', { cache: 'no-store' })).json(); } catch { me = null; }
-  if (!me) { setTimeout(start, 2000); showWarn('Mac nicht erreichbar – gleiches WLAN? Lights am Mac offen?'); if ($('ctl').hidden) { show('pair'); $('pairErr').textContent = 'Mac nicht erreichbar. Gleiches WLAN? Lights am Mac offen?'; } return; }
+  reach = !!me; if (!me) { retry = setTimeout(start, 2000); return; }
+  paired = me.paired;
   if (!me.paired) { show('pair'); if (app && !askedOnce) { askedOnce = true; $('pairBtn').click(); } return; }
-  show('ctl'); connect();
+  if ($('ctl').hidden) graceAt = performance.now(); show('ctl'); connect();
 }
 function connect() {
   if (es) es.close();
@@ -262,21 +311,23 @@ function connect() {
   es = new EventSource('/remote/events');
   es.onmessage = ev => {
     const m = JSON.parse(ev.data);
-    if (m.evt === 'state') { S = m.s; rxAt = performance.now(); render(); }
-    if (m.evt === 'bye') { es.close(); es = null; S = null; show('pair'); $('pairErr').textContent = 'Am Mac entfernt.'; }
+    reach = true;
+    if (m.evt === 'state') { setDemo(false); $('off').hidden = true; S = m.s; rxAt = liveAt = performance.now(); render(); }
+    if (m.evt === 'bye') { es.close(); es = null; setDemo(false); S = null; paired = false; show('pair'); $('pairErr').textContent = 'Am Mac entfernt.'; }
   };
-  es.onerror = () => { if (es.readyState === 2) { es = null; setTimeout(start, 1500); } };
+  es.onerror = () => { if (!es) return; reach = false; if (es.readyState === 2) { es = null; clearTimeout(retry); retry = setTimeout(start, 1500); } };
 }
 function showWarn(t) { $('warn').hidden = !t; if (t) $('warn').textContent = t; }
 
 // commands go out one after another, so a quick tap never arrives as release-before-press
 let chain = Promise.resolve();
 function send(a, id, v) {
+  if (demoOn) { LightsDemo.act({ a, id, v }); demoPush(); return; }
   const body = JSON.stringify({ a, id, v });
   chain = chain.then(() => fetch('/remote/cmd', { method: 'POST', body, keepalive: true }).then(r => { if (r.status === 403) start(); }).catch(() => {}));
 }
-function releaseAll() { if (!local.size) return; local.clear(); navigator.sendBeacon?.('/remote/cmd', JSON.stringify({ a: 'releaseAll' })) || send('releaseAll'); renderPads(); }
-document.addEventListener('visibilitychange', () => { if (document.hidden) releaseAll(); else if (!es) start(); });
+function releaseAll() { if (!local.size) return; local.clear(); if (demoOn) { send('releaseAll'); return; } navigator.sendBeacon?.('/remote/cmd', JSON.stringify({ a: 'releaseAll' })) || send('releaseAll'); renderPads(); }
+document.addEventListener('visibilitychange', () => { if (document.hidden) releaseAll(); else { graceAt = performance.now(); if (!es && !HOSTED && paired) start(); } });
 addEventListener('pagehide', releaseAll);
 
 // ---------------------------------------------------------------- render
@@ -345,6 +396,7 @@ function readWave(w) {
   wId = w?.id ?? null; wPos = null; wv.peaks(null); if (wId) getWave(wId, 40);
 }
 async function getWave(id, tries) {
+  if (demoOn) { wv.peaks(LightsDemo.wave(id) || null); return; }
   while (id === wId && tries-- > 0) {
     try { const r = await fetch('/remote/wave?id=' + id); if (r.ok) { const b = new Uint8Array(await r.arrayBuffer()), n = b.length >> 1; if (id === wId) wv.peaks({ rate: 100, full: b.subarray(0, n), low: b.subarray(n) }); return; } } catch {}
     await new Promise(r => setTimeout(r, 700));
@@ -361,9 +413,10 @@ function paintRange() { $('bright').style.setProperty('--p', $('bright').value *
 
 // beat dots + connection, smooth on the phone between the Mac's updates
 function tick() {
-  const age = performance.now() - rxAt, ok = S && age < 5000;
-  $('conn').classList.toggle('ok', !!ok);
-  if (!$('ctl').hidden) showWarn(!S ? 'Warte auf den Mac … Ist Lights dort offen?' : !ok ? 'Keine Verbindung zum Mac – Lights dort offen? Gleiches WLAN?' : '');
+  const n = performance.now(), age = n - rxAt, ok = S && age < 5000;
+  if (!demoOn && !HOSTED && !$('ctl').hidden && n - Math.max(liveAt, graceAt) > (liveAt ? 7000 : 2000)) setDemo(true);      // a short gap at a party does not throw anybody into the demo
+  $('conn').classList.toggle('ok', !!ok && !demoOn); $('conn').classList.toggle('demo', demoOn);
+  if (!$('ctl').hidden) showWarn(!demoOn && S && !ok ? 'Verbindung zum Mac unterbrochen …' : '');
   if (ok) { const b = Math.floor(S.beat + age / 1000 / S.per); [...$('beats').children].forEach((el, i) => el.classList.toggle('on', ((b % 4) + 4) % 4 === i)); }
   if (!$('ctl').hidden) paintWave(performance.now());
   requestAnimationFrame(tick);

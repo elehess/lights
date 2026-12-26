@@ -13,7 +13,7 @@ Einmal etwa 10 Minuten. Danach reicht es, Lights und VirtualDJ zu öffnen.
 Beim ersten Öffnen führt Lights dich durch zwei Schritte:
 
 1. **VirtualDJ verbinden.** VirtualDJ kurz beenden, **Einrichten** klicken, dann **VirtualDJ öffnen**. Ab jetzt verbindet es sich von selbst.
-2. **Songbibliothek wählen.** Meist findet Lights deine Musik selbst. Sonst den Ordner auswählen und den Zugriff erlauben.
+2. **Songbibliothek wählen.** Meist findet Lights deine Musik selbst. Sonst den Ordner auswählen und den Zugriff erlauben. Weitere Ordner kommen in der Bibliothek über das + neben „Ordner“ dazu.
 
 Den Assistenten findest du später unter **Einstellungen → Einrichtung**.
 

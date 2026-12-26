@@ -8,12 +8,13 @@
 - **Waveform live:** Der laufende Song mit allen Teilen deiner Show, am Mac und am Handy.
 - **Musik aus deiner Bibliothek:** Links unter Musik umschalten, Song auswählen, abspielen. Die Lichter laufen mit, auch ohne VirtualDJ.
 - **Zugriff auf deine Musik:** macOS hat Lights den Musikordner gesperrt, ohne zu fragen. Lade dafür einmal die DMG neu und ersetze Lights in den Programmen. Danach fragt der Mac einmal, dort auf „Erlauben“ klicken. Gelöschte Songs stehen nicht mehr in der Liste.
+- **Mehrere Musikordner:** In der Bibliothek über das + neben „Ordner“ weitere hinzufügen, unten links wieder entfernen. Die Dateien bleiben dabei, wo sie sind.
 - **Kaputte Songs finden:** Lights erkennt Dateien ohne Musik. Im Menü jedes Songs: im Finder anzeigen, ersetzen oder in den Papierkorb legen. Beim Öffnen der Bibliothek sagt Lights Bescheid, wenn es welche gibt.
 - **Lampen verbinden:** Eine Anleitung steht jetzt direkt in den Einstellungen. Die MAC-Adresse soll Lights selbst finden und merkt sie sich.
 - **Eigene Rückfragen:** Lights fragt in eigenen Fenstern nach, und die Lichter laufen dabei weiter.
 - **Effekte und Looks:** So heißen Bank A und Bank B jetzt, auch in VirtualDJ. Deine Tastenbelegung bleibt. Wie die Pads auf den Controller kommen, steht unter Hilfe.
 - **Strobe:** 1/8, 1/16 und 1/32 im Beat, dazu ein Auto-Schalter für Tempo und Strobe.
-- **Handy-App, die immer aufgeht:** Am Mac auf das Handy-Symbol, dann „App aufs Handy“. Ohne Mac zeigt sie eine Demo. Hast du Lights schon auf dem Home-Bildschirm, lösch das alte Symbol und leg es so neu an.
+- **Handy-App, die immer aufgeht:** Am Mac auf das Handy-Symbol, dann „App aufs Handy“. Ohne Mac läuft eine Demo, in der alles klickbar ist. Ist Lights am Mac wieder offen, wechselt das Handy von selbst zurück. Ein Tipp auf „Lights“ oben zeigt Infos und Kontakt. Hast du Lights schon auf dem Home-Bildschirm, lösch das alte Symbol und leg es so neu an.
 - **Nur noch ein Symbol im Dock:** Beim Öffnen blieb ein zweites Lights-Symbol stehen. Auch dafür brauchst du einmal die neue DMG.
 - **Kleine Updates:** Dieses hier ist wegen der Szene noch einmal rund 50 MB groß. Danach lädt Lights nur noch, was sich geändert hat, meist unter 1 MB.
 

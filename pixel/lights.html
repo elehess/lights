@@ -289,6 +289,9 @@
   .shareRow.click { cursor: default; } .shareRow.click:hover { background: var(--fill); }
   .libEmpty { margin: 60px auto; max-width: 420px; text-align: center; display: flex; flex-direction: column; gap: 12px; align-items: center; }
   .sideFoot { margin: 18px 8px 4px; font-size: 12px; color: var(--label2); display: flex; flex-direction: column; gap: 6px; }
+  .capAdd { margin: 14px 4px 4px 8px; display: flex; align-items: center; justify-content: space-between; } .capAdd button { width: 24px; height: 24px; border-radius: 6px; font-size: 18px; font-weight: 400; line-height: 1; color: var(--accent); } .capAdd button:hover { background: var(--sep); }
+  .rootRow { display: flex; align-items: center; gap: 6px; min-height: 22px; } .rootRow b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--label); font-weight: 500; } .rootRow em { font-style: normal; font-size: 11px; } .rootRow button { width: 22px; height: 22px; border-radius: 6px; font-size: 15px; color: var(--label2); } .rootRow button:hover { background: var(--sep); }
+  .sideFoot .btn { height: 24px; font-size: 12px; align-self: flex-start; }
   .pickRow { display: flex; align-items: center; gap: 10px; padding: 10px 12px; }
   .pickRow + .pickRow { border-top: .5px solid var(--sep); }
   .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--mat); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); padding: 8px 14px; border-radius: 10px; box-shadow: 0 6px 24px rgba(0,0,0,.15); font-weight: 500; z-index: 20; transition: opacity .3s; }
@@ -1503,6 +1506,19 @@ const idb = (mode, fn) => new Promise((res, rej) => { const o = indexedDB.open('
   o.onsuccess = () => { const tx = o.result.transaction('kv', mode), r = fn(tx.objectStore('kv')); tx.oncomplete = () => res(r?.result); tx.onerror = () => rej(tx.error); }; o.onerror = () => rej(o.error); });
 let libHandle = null;
 const libHandleReady = idb('readonly', st => st.get('libHandle')).then(h => libHandle = h || null).catch(() => {});
+async function folderDo(what, body) {              // the Mac shows its own folder window, so every folder works, also without VirtualDJ
+  const r = await fetch('/api/folder/' + what, { method: 'POST', body: JSON.stringify(body) }).then(r => r.json()).catch(() => ({ ok: false, error: 'Hat nicht geklappt' }));
+  if (!r.ok) { toast(r.error); return; }
+  if (what === 'add' && !r.name) return;           // cancelled
+  await reloadSongs(); const has = f => /^[*#!@]/.test(f) || LIB.folders.some(x => x.path === f);
+  if (!has(folder)) folder = '*'; if (!has(fDir)) fDir = '*'; renderSide(); renderRows(); toast(what === 'add' ? '„' + r.name + '“ ist dabei' : 'Ordner entfernt');
+}
+const addFolder = () => folderDo('add', {});
+async function dropFolder(path) {
+  const r = LIB.roots.find(r => r.path === path); if (!r || !await ask(`„${r.name}“ aus Lights entfernen?`, 'Die Songs bleiben auf dem Mac, deine Shows auch.', 'Entfernen')) return;
+  if (mp.song?.path.startsWith(path + '/')) letGo(mp.song); if (ed?.song.path.startsWith(path + '/')) letGo(ed.song);
+  await folderDo('remove', { path });
+}
 async function pickLibrary() { const err = await chooseLibrary(); if (err) toast(err); }
 async function chooseLibrary() {                   // '' = done or cancelled, otherwise what went wrong
   if (!window.showDirectoryPicker) return 'Bitte Chrome benutzen';
@@ -1525,7 +1541,7 @@ function introView() {                             // what this moment needs: te
   const v = intro.vdj, ready = v?.configured && v.pads;
   if (intro.step === 2) {
     const n = LIB.songs.length, name = libHandle?.name || (LIB_READS && n ? (LIB.root || '').split('/').pop() || 'Musik' : '');
-    return { title: 'Songbibliothek wählen', text: LIB_READS ? 'Lights hat deine Musik gefunden. Einen anderen Ordner wählst du später in der Bibliothek unten links.' : 'Wähle den Ordner mit deiner Musik, z. B. „Musike“ auf dem Schreibtisch. Unterordner sind dabei. Fragt Chrome nach dem Zugriff, klick auf <b>Erlauben</b>.',
+    return { title: 'Songbibliothek wählen', text: LIB_READS ? 'Lights hat deine Musik gefunden. Weitere Ordner fügst du in der Bibliothek unten links hinzu.' : 'Wähle den Ordner mit deiner Musik, z. B. „Musike“ auf dem Schreibtisch. Unterordner sind dabei. Fragt Chrome nach dem Zugriff, klick auf <b>Erlauben</b>.',
       st: name ? 'ok' : '', msg: name ? `${name} · ${n} Songs` : n ? `${n} Songs aus VirtualDJ gefunden. Zum Anhören fehlt noch der Ordner.` : 'Noch kein Ordner gewählt', go: name ? 'Fertig' : 'Ordner wählen', act: name ? 'close' : 'pick' };
   }
   const t = { title: 'VirtualDJ verbinden', text: 'Lights holt sich Beat, Songs und Fader aus VirtualDJ. Das richtest du nur einmal ein.' };
@@ -1661,7 +1677,7 @@ $('sharePubBtn').onclick = async () => {
   if (!r.ok) { toast(r.error); return; }
   toast('Geteilt – deine Freunde sehen sie jetzt'); loadShares(true);
 };
-$('libPick2').onclick = pickLibrary;
+$('libPick2').onclick = addFolder;
 loadSettings(); setInterval(() => SETT.share && loadShares(), 120e3);
 
 const padKeyOf = e => { const m = /^Digit([1-4])$|^Key([QWER])$/.exec(e.code); return m ? PAD_KEYS.indexOf((m[1] || m[2]).toLowerCase()) : -1; };
@@ -1694,11 +1710,13 @@ function renderSide() {
   $('side').innerHTML = `<div class="cap" style="margin:4px 8px">Bibliothek</div>` +
     item('*', 'Alle Songs', NOTE_SVG, LIB.songs.length) + item('#', 'Mit Show', STAR_SVG, nShows) + (LIB.songs.some(s => s.bad) || folder === '!' ? item('!', 'Kaputt', BAD_SVG, LIB.songs.filter(s => s.bad).length) : '') +
     item('@', 'Geteilte Shows', CLOUD_SVG, SHARES.filter(e => e.user !== SETT.user).length) +
-    `<div class="cap" style="margin:14px 8px 4px">Ordner</div>` +
+    `<div class="cap capAdd">Ordner<button id="libPlus" aria-label="Ordner hinzufügen" title="Ordner hinzufügen">+</button></div>` +
     LIB.folders.map(f => item(f.path, f.name.trim(), FOLDER_SVG, f.count, f.depth * 12)).join('') +
-    `<div class="sideFoot"><span>Songordner: <b>${esc((LIB.root || '').split('/').pop() || '–')}</b>${libHandle || LIB_READS ? '' : ' · <span title="Zum Anhören im Editor einmal wählen">nicht verknüpft</span>'}</span><button class="btn" id="libPick" style="height:24px;font-size:12px;align-self:flex-start">${libHandle || LIB_READS ? 'Ordner ändern' : 'Songordner wählen'}</button></div>`;
+    `<div class="sideFoot"><span>Musikordner</span>${(LIB.roots || []).map(r => `<div class="rootRow" title="${esc(r.path)}"><b>${esc(r.name || '–')}</b><em>${r.ok || (libHandle && r.path === LIB.root) ? r.count : 'kein Zugriff'}</em>${LIB.roots.length > 1 ? `<button data-root="${esc(r.path)}" aria-label="${esc(r.name)} entfernen" title="Entfernen">×</button>` : ''}</div>`).join('')}
+    ${LIB_READS ? '' : '<button class="btn" id="libPick">' + (libHandle ? 'Ordner ändern' : 'Songordner wählen') + '</button>'}<button class="btn" id="libAdd">Ordner hinzufügen</button></div>`;
   $('side').querySelectorAll('.src').forEach(b => b.onclick = () => { folder = b.dataset.f; if (folder === '@') loadShares(true); renderSide(); renderRows(); });
-  $('libPick').onclick = pickLibrary;
+  if ($('libPick')) $('libPick').onclick = pickLibrary; $('libAdd').onclick = $('libPlus').onclick = addFolder;
+  $('side').querySelectorAll('[data-root]').forEach(b => b.onclick = () => dropFolder(b.dataset.root));
 }
 function renderRows(keepScroll) {
   const shares = folder === '@';
