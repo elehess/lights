@@ -15,6 +15,7 @@
 - **Effekte und Looks:** So heißen Bank A und Bank B jetzt, auch in VirtualDJ. Deine Tastenbelegung bleibt. Wie die Pads auf den Controller kommen, steht unter Hilfe.
 - **Strobe:** 1/8, 1/16 und 1/32 im Beat, dazu ein Auto-Schalter für Tempo und Strobe.
 - **Handy-App, die immer aufgeht:** Am Mac auf das Handy-Symbol, dann „App aufs Handy“. Ohne Mac läuft eine Demo, in der alles klickbar ist. Ist Lights am Mac wieder offen, wechselt das Handy von selbst zurück. Ein Tipp auf „Lights“ oben zeigt Infos und Kontakt. Hast du Lights schon auf dem Home-Bildschirm, lösch das alte Symbol und leg es so neu an.
+- **Handy-Seite im iOS-Look:** ruhigere Karten, Fenster zum Runterziehen und weichere Bewegungen. Einmal mit Internet geöffnet, geht sie danach auch ohne Netz und bei schlechtem Empfang sofort auf.
 - **Nur noch ein Symbol im Dock:** Beim Öffnen blieb ein zweites Lights-Symbol stehen. Auch dafür brauchst du einmal die neue DMG.
 - **Kleine Updates:** Dieses hier ist wegen der Szene noch einmal rund 50 MB groß. Danach lädt Lights nur noch, was sich geändert hat, meist unter 1 MB.
 
